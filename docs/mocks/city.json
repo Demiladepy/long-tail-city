@@ -1,0 +1,38 @@
+{
+  "_note": "MOCK. Proposed shape, agree it with the team. Values are fake.",
+  "generated_at": "2026-12-09T20:00:00Z",
+  "buildings": [
+    {
+      "id": "MOCK_POOL_ADDRESS_1",
+      "symbol": "MOCK",
+      "name": "Mock Token",
+      "status": "standing",
+      "liquidity_usd": 125000,
+      "peak_liquidity_seen_usd": 180000,
+      "created_at": "2026-12-09T08:00:00Z",
+      "last_updated": "2026-12-09T19:59:30Z"
+    },
+    {
+      "id": "MOCK_POOL_ADDRESS_2",
+      "symbol": "CRCK",
+      "name": "Mock Cracking Token",
+      "status": "cracked",
+      "liquidity_usd": 9000,
+      "peak_liquidity_seen_usd": 90000,
+      "created_at": "2026-12-09T15:00:00Z",
+      "last_updated": "2026-12-09T19:58:00Z"
+    }
+  ],
+  "graveyard": [
+    {
+      "id": "MOCK_POOL_ADDRESS_3",
+      "symbol": "DEAD",
+      "name": "Mock Dead Token",
+      "status": "collapsed",
+      "peak_liquidity_seen_usd": 40000,
+      "created_at": "2026-12-08T10:00:00Z",
+      "collapsed_at": "2026-12-08T21:12:00Z",
+      "lifespan_seconds": 40920
+    }
+  ]
+}

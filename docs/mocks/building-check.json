@@ -1,0 +1,11 @@
+{
+  "_note": "MOCK. Fields the app can show on the check card.",
+  "id": "MOCK_POOL_ADDRESS_1",
+  "symbol": "MOCK",
+  "mint_authority_revoked": true,
+  "freeze_authority_revoked": true,
+  "top_holders_pct": 38.5,
+  "liquidity_usd": 125000,
+  "unique_traders_24h": null,
+  "verdict_facts": ["Mint authority revoked", "Freeze authority revoked"]
+}

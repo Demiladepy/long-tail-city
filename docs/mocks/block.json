@@ -1,0 +1,7 @@
+{
+  "_note": "MOCK. 'Your Block': buildings matching the wallet's holdings.",
+  "wallet": "MOCK_WALLET_ADDRESS",
+  "holdings": [
+    { "building_id": "MOCK_POOL_ADDRESS_2", "symbol": "CRCK", "status": "cracked", "value_usd": 42.1, "pnl_usd": -18.4 }
+  ]
+}
