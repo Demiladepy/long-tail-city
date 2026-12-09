@@ -1,0 +1,33 @@
+{
+  "generated_at": "2026-12-09T20:00:00Z",
+  "attribution": "Data by CoinGecko API",
+  "districts": [
+    {"id": "downtown", "label": "Downtown"},
+    {"id": "stocks", "label": "Stock District"},
+    {"id": "outskirts", "label": "New Town"},
+    {"id": "graveyard", "label": "Graveyard"}
+  ],
+  "buildings": [
+    {
+      "id": "solana:MOCKPOOL1", "token_mint": "MOCKMINT1", "symbol": "MOCK", "name": "Mock Token",
+      "district": "downtown", "mcap_usd": 1250000, "liquidity_usd": 84000,
+      "change_24h_pct": -12.4, "trades_5m": 37, "pool_created_at": "2026-12-08T08:00:00Z",
+      "status": "alive", "live": true, "updated_at": "2026-12-09T19:59:30Z",
+      "is_stock": false, "issuer": null, "flags": {"is_nsfw": false}
+    },
+    {
+      "id": "solana:MOCKPOOL2", "token_mint": "MOCKMINT2", "symbol": "CRCK", "name": "Mock Cracking Token",
+      "district": "outskirts", "mcap_usd": 90000, "liquidity_usd": 9000,
+      "change_24h_pct": -58.0, "trades_5m": 4, "pool_created_at": "2026-12-09T15:00:00Z",
+      "status": "cracking", "live": true, "updated_at": "2026-12-09T19:58:00Z",
+      "is_stock": false, "issuer": null, "flags": {"is_nsfw": false}
+    }
+  ],
+  "tombstones": [
+    {
+      "id": "solana:MOCKPOOL3", "symbol": "DEAD", "lived_seconds": 40920,
+      "peak_liquidity_usd": 40000, "collapsed_at": "2026-12-08T21:12:00Z",
+      "tx": "MOCK_TX_SIGNATURE", "remover": "MOCK_REMOVER_ADDRESS"
+    }
+  ]
+}

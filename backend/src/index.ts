@@ -17,9 +17,9 @@ await app.register(cors, { origin: true });
 app.get("/health", async () => ({ ok: true, ...creditStats() }));
 
 // Mock endpoints: the app and wallet people build against these first.
-app.get("/city", async () => mock("city.json"));
-app.get("/building/:id/check", async () => mock("building-check.json"));
-app.get("/block/:wallet", async () => mock("block.json"));
+app.get("/v1/city/snapshot", async () => mock("snapshot.json"));
+app.get("/v1/building/:id/check", async () => mock("building-check.json"));
+app.get("/v1/block/:wallet", async () => mock("block.json"));
 
 // First real call, to prove the key and call logging work.
 app.get("/debug/pools", async () => topSolanaPools());

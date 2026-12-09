@@ -1,8 +1,0 @@
-{
-  "_note": "MOCK. Message sent over the /city/stream WebSocket.",
-  "type": "rise",
-  "building_id": "MOCK_POOL_ADDRESS_1",
-  "symbol": "MOCK",
-  "liquidity_usd": 125000,
-  "at": "2026-12-09T08:00:00Z"
-}
