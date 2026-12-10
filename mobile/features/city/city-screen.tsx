@@ -1,0 +1,168 @@
+import { radius } from '@theme'
+import { useEffect, useState } from 'react'
+import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { AttributionPlaque } from '@/components/attribution-plaque'
+import { useTheme } from '@/theme/theme-provider'
+import { UiText } from '@/theme/ui-text'
+import { lastHourCounts } from './city-events'
+import { useCity } from './city-data'
+import { formatAgo } from './city-format'
+import { CityScene } from './city-scene'
+import { DistrictId } from './city-types'
+
+function useNow(intervalMs: number) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), intervalMs)
+    return () => clearInterval(timer)
+  }, [intervalMs])
+  return now
+}
+
+export function CityScreen() {
+  const { colors } = useTheme()
+  const { city, source, error } = useCity()
+  const now = useNow(1000)
+  const [district, setDistrict] = useState<DistrictId>('downtown')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout
+    if (!size || size.width !== width || size.height !== height) setSize({ width, height })
+  }
+
+  const counts = city ? lastHourCounts(city, now) : null
+
+  return (
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <View style={styles.header}>
+        <UiText variant="displayL" accessibilityRole="header">
+          Long Tail City
+        </UiText>
+        {/* TODO: Your Block screen. Needs the wallet, so a development build. */}
+        <View style={[styles.pill, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+          <UiText variant="body">Your Block</UiText>
+        </View>
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.chips}
+        style={styles.chipRow}
+      >
+        {(city?.districts ?? []).map((d) => {
+          const active = d.id === district
+          return (
+            <Pressable
+              key={d.id}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              onPress={() => {
+                setDistrict(d.id)
+                setSelectedId(null)
+              }}
+              style={[
+                styles.chip,
+                active
+                  ? { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary }
+                  : { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <UiText variant={active ? 'titleM' : 'body'} color={active ? colors.background : colors.textPrimary}>
+                {d.label}
+              </UiText>
+            </Pressable>
+          )
+        })}
+      </ScrollView>
+
+      <View style={styles.scene} onLayout={onLayout}>
+        {city && size ? (
+          <CityScene
+            city={city}
+            district={district}
+            nowMs={now}
+            width={size.width}
+            height={size.height}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+          />
+        ) : (
+          <View style={styles.centre}>
+            <UiText variant="bodySmall" color={colors.textSecondary}>
+              {error ? `Could not reach the city. ${error.message}` : 'Loading the city…'}
+            </UiText>
+          </View>
+        )}
+      </View>
+
+      <View style={[styles.footer, { borderColor: colors.border }]}>
+        <View style={styles.footerRow}>
+          <UiText variant="numberM">Last hour</UiText>
+          {counts ? (
+            <UiText variant="numberM">
+              <UiText variant="numberM" color={colors.up}>{`▲ ${counts.rose} rose`}</UiText>
+              {' · '}
+              <UiText variant="numberM" color={colors.down}>{`▼ ${counts.fell} fell`}</UiText>
+              {` · ${counts.graduated} graduated`}
+            </UiText>
+          ) : null}
+        </View>
+        <View style={styles.footerRow}>
+          <UiText variant="bodySmall" color={colors.textSecondary}>
+            {source === 'demo'
+              ? 'Demo data · contract mocks'
+              : city
+                ? `Live · updated ${formatAgo(now - Date.parse(city.generatedAt))}`
+                : 'Live · connecting'}
+          </UiText>
+          <AttributionPlaque />
+        </View>
+      </View>
+    </SafeAreaView>
+  )
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  header: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+  },
+  pill: {
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  chipRow: { flexGrow: 0, marginTop: 12 },
+  chips: { gap: 8, paddingHorizontal: 16 },
+  chip: {
+    borderRadius: radius.md,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 14,
+  },
+  scene: { flex: 1, marginTop: 8 },
+  centre: { alignItems: 'center', flex: 1, justifyContent: 'center' },
+  footer: {
+    borderTopWidth: 1,
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  footerRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    justifyContent: 'space-between',
+  },
+})

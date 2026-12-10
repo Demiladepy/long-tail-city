@@ -1,0 +1,11 @@
+{
+  "_note": "MOCK. Data sent with a crack notification to holders and watchers.",
+  "kind": "crack",
+  "building_id": "solana:MOCKPOOL2",
+  "symbol": "CRCK",
+  "liquidity_change_pct": -62,
+  "alert_id": "MOCK_ALERT_ID",
+  "crack_ts": "2026-12-09T19:58:00Z",
+  "sent_at": "2026-12-09T19:58:03Z",
+  "action": "exit"
+}
