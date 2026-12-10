@@ -4,5 +4,13 @@
   "insight": "MOCK insight text from CoinGecko, if any",
   "verdict": "pass",
   "reasons": ["Liquidity above $50k", "Mint authority revoked"],
+  "life_expectancy": {
+    "horizon_hours": 24,
+    "observed_survival_pct": 31,
+    "sample_size": 120,
+    "since": "2026-12-10",
+    "basis": ["pool_age", "liquidity", "holder_spread", "mint_authority"],
+    "note": "MOCK. Measured rate among similar tokens we watched, not a prediction."
+  },
   "attribution": "Data by CoinGecko API"
 }

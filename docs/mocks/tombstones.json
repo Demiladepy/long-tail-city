@@ -1,0 +1,11 @@
+{
+  "_note": "MOCK. Response of GET /v1/tombstones?since=2026-12-09T00:00:00Z, used for the daily obituary card.",
+  "tombstones": [
+    {
+      "id": "solana:MOCKPOOL3", "symbol": "DEAD", "lived_seconds": 22320,
+      "peak_liquidity_usd": 40000, "collapsed_at": "2026-12-09T14:12:00Z",
+      "tx": "MOCK_TX_SIGNATURE", "remover": "MOCK_REMOVER_ADDRESS"
+    }
+  ],
+  "attribution": "Data by CoinGecko API"
+}
