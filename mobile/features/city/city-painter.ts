@@ -1,0 +1,255 @@
+import { BuildingState, buildingFaces, buildingStates, motion, palette } from '@theme'
+import { PaintStyle, SkCanvas, Skia, SkPaint, StrokeCap, TileMode } from '@shopify/react-native-skia'
+import { CRACK_PATHS } from './crack-paths'
+import { DistrictLayout, hash01, PlacedBuilding, PlacedTombstone, roofPoint } from './city-layout'
+
+// Draws a district with Skia's imperative API, recorded once into a picture.
+// Rules from the art board: silhouette before colour, light means activity,
+// one sponsor colour per job.
+
+export interface PaintedBuilding {
+  placed: PlacedBuilding
+  state: BuildingState
+  // Share of windows lit, 0 to 1.
+  light: number
+  district: string
+  stockMarketOpen: boolean
+  selected: boolean
+}
+
+export interface PaintedTombstone {
+  placed: PlacedTombstone
+  selected: boolean
+}
+
+export interface PaintInput {
+  layout: DistrictLayout
+  buildings: PaintedBuilding[]
+  tombstones: PaintedTombstone[]
+  focusColor: string
+}
+
+const paints = new Map<string, SkPaint>()
+function fill(color: string, alpha = 1) {
+  const key = `f${color}${alpha}`
+  let p = paints.get(key)
+  if (!p) {
+    p = Skia.Paint()
+    p.setAntiAlias(true)
+    p.setColor(Skia.Color(color))
+    p.setAlphaf(alpha)
+    paints.set(key, p)
+  }
+  return p
+}
+function stroke(color: string, width: number, alpha = 1) {
+  const key = `s${color}${width}${alpha}`
+  let p = paints.get(key)
+  if (!p) {
+    p = Skia.Paint()
+    p.setAntiAlias(true)
+    p.setStyle(PaintStyle.Stroke)
+    p.setStrokeWidth(width)
+    p.setStrokeCap(StrokeCap.Round)
+    p.setColor(Skia.Color(color))
+    p.setAlphaf(alpha)
+    paints.set(key, p)
+  }
+  return p
+}
+
+function quad(canvas: SkCanvas, pts: number[], paint: SkPaint) {
+  const path = Skia.PathBuilder.Make()
+  path.moveTo(pts[0], pts[1])
+  for (let i = 2; i < pts.length; i += 2) path.lineTo(pts[i], pts[i + 1])
+  path.close()
+  canvas.drawPath(path.detach(), paint)
+}
+
+export function paintCity(canvas: SkCanvas, input: PaintInput) {
+  const { layout } = input
+  canvas.drawColor(Skia.Color(palette.skyInk))
+  paintHorizon(canvas, layout)
+  if (layout.hill) paintGraveyard(canvas, layout, input.tombstones, input.focusColor)
+  for (const b of input.buildings) paintBuilding(canvas, b, input.focusColor)
+}
+
+// The only place the Solana gradient appears: a faint band on the horizon.
+function paintHorizon(canvas: SkCanvas, layout: DistrictLayout) {
+  const top = layout.height * 0.3
+  const shader = Skia.Shader.MakeLinearGradient(
+    { x: 0, y: top },
+    { x: layout.width, y: top },
+    [Skia.Color(palette.solanaPurple), Skia.Color(palette.solanaGreen)],
+    null,
+    TileMode.Clamp,
+  )
+  const paint = Skia.Paint()
+  paint.setShader(shader)
+  paint.setAlphaf(0.1)
+  canvas.drawRect(Skia.XYWHRect(0, top, layout.width, 40), paint)
+}
+
+function paintBuilding(canvas: SkCanvas, b: PaintedBuilding, focusColor: string) {
+  const { x, y, w, d, h } = b.placed
+  switch (b.state) {
+    case 'scaffolding':
+      return paintScaffolding(canvas, b.placed, b.selected, focusColor)
+    case 'collapsed':
+      return paintRubble(canvas, b.placed)
+    case 'tombstone':
+      return
+  }
+
+  const cracking = b.state === 'cracking'
+  if (cracking) {
+    canvas.save()
+    canvas.rotate(-motion.crackLeanDeg, x, y)
+  }
+
+  const token = buildingStates[b.state]
+  const lx = x - w,
+    ly = y - w / 2
+  const rx = x + d,
+    ry = y - d / 2
+  quad(canvas, [lx, ly, x, y, x, y - h, lx, ly - h], fill(token.faces.left))
+  quad(canvas, [x, y, rx, ry, rx, ry - h, x, y - h], fill(token.faces.right))
+  quad(canvas, [lx, ly - h, x, y - h, rx, ry - h, x - w + d, y - w / 2 - d / 2 - h], fill(token.faces.top))
+
+  paintWindows(canvas, b, [lx, ly], [x, y], 0)
+  paintWindows(canvas, b, [x, y], [rx, ry], 1)
+
+  if (cracking) paintCrack(canvas, b.placed)
+  if (b.selected) {
+    const outline = stroke(focusColor, 1.5)
+    quad(canvas, [lx, ly, x, y, rx, ry, rx, ry - h, x - w + d, y - w / 2 - d / 2 - h, lx, ly - h], outline)
+  }
+
+  const roof = roofPoint(b.placed)
+  if (b.state === 'graduated') {
+    canvas.drawLine(roof.x, roof.y, roof.x, roof.y - 9, stroke(palette.fog, 1))
+    canvas.drawCircle(roof.x, roof.y - 11, 3, fill(palette.solanaGreen))
+    canvas.drawCircle(roof.x, roof.y - 11, 7, fill(palette.solanaGreen, 0.18))
+  } else if (b.district === 'downtown' && !cracking) {
+    // Aircraft warning light on Downtown roofs.
+    canvas.drawCircle(roof.x, roof.y - 6, 2.5, fill(palette.solanaPurple))
+  }
+
+  if (cracking) canvas.restore()
+}
+
+// Windows on one face. `from` and `to` are the face's bottom edge.
+function paintWindows(canvas: SkCanvas, b: PaintedBuilding, from: number[], to: number[], face: number) {
+  const { w, d, h, id } = b.placed
+  const len = face === 0 ? w : d
+  // Alive is quiet: no lit windows, just a couple of dim ones.
+  const light = b.state === 'alive' ? 0 : b.light
+  const cols = Math.max(2, Math.round(len / 7))
+  const rows = Math.max(3, Math.floor((h - 8) / 9))
+  const du = 1 / cols
+  const ww = du * 0.5
+  const rowH = (h - 8) / rows
+  const wh = rowH * 0.55
+  const isStock = b.district === 'stocks'
+  const litColor = isStock ? palette.brass : palette.sodium
+  // Cracking: windows die floor by floor from the top.
+  const darkRows = b.state === 'cracking' ? Math.ceil(rows * 0.45) : 0
+  const canLight = buildingStates[b.state].windowsCanLight && (!isStock || b.stockMarketOpen)
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const seed = hash01(`${id}:${face}:${r}:${c}`)
+      // A little wonk: skip the odd pane.
+      if (seed < 0.05) continue
+      const fromTop = rows - 1 - r
+      let color: string = buildingFaces.windowDark
+      if (fromTop >= darkRows && canLight) {
+        if (seed < 0.05 + light * 0.95) color = litColor
+        else if (seed > 0.93) color = buildingFaces.windowDim
+      }
+      const u0 = c * du + (du - ww) / 2
+      const u1 = u0 + ww
+      const z0 = 6 + r * rowH + (rowH - wh) / 2
+      const z1 = z0 + wh
+      const p = (u: number, z: number) => [from[0] + (to[0] - from[0]) * u, from[1] + (to[1] - from[1]) * u - z]
+      quad(canvas, [...p(u0, z0), ...p(u1, z0), ...p(u1, z1), ...p(u0, z1)], fill(color))
+    }
+  }
+}
+
+function paintCrack(canvas: SkCanvas, b: PlacedBuilding) {
+  const shape = CRACK_PATHS[Math.floor(hash01(`${b.id}:crack`) * CRACK_PATHS.length)]
+  const lx = b.x - b.w,
+    ly = b.y - b.w / 2
+  const path = Skia.PathBuilder.Make()
+  shape.forEach(([u, v], i) => {
+    const px = lx + (b.x - lx) * u
+    const py = ly + (b.y - ly) * u - b.h + v * b.h
+    if (i === 0) path.moveTo(px, py)
+    else path.lineTo(px, py)
+  })
+  canvas.drawPath(path.detach(), stroke(palette.signalCoral, 1.8))
+}
+
+function paintScaffolding(canvas: SkCanvas, b: PlacedBuilding, selected: boolean, focusColor: string) {
+  const { x, y, w, d, h } = b
+  const line = stroke(selected ? focusColor : palette.paper, 1, selected ? 1 : 0.75)
+  const lx = x - w,
+    ly = y - w / 2
+  const rx = x + d,
+    ry = y - d / 2
+  // Uprights and top edges.
+  canvas.drawLine(lx, ly, lx, ly - h, line)
+  canvas.drawLine(x, y, x, y - h, line)
+  canvas.drawLine(rx, ry, rx, ry - h, line)
+  canvas.drawLine(lx, ly - h, x, y - h, line)
+  canvas.drawLine(x, y - h, rx, ry - h, line)
+  canvas.drawLine(lx, ly, x, y, line)
+  canvas.drawLine(x, y, rx, ry, line)
+  // Floors with chevron braces.
+  const floors = Math.max(2, Math.floor(h / 22))
+  for (let f = 1; f <= floors; f++) {
+    const z = (h / floors) * f
+    const zPrev = (h / floors) * (f - 1)
+    canvas.drawLine(lx, ly - z, x, y - z, line)
+    canvas.drawLine(x, y - z, rx, ry - z, line)
+    canvas.drawLine(lx, ly - zPrev, (lx + x) / 2, (ly + y) / 2 - z + (z - zPrev) / 2, line)
+  }
+  // Crane: mast, arm, and the bonding bar track (filled when the API sends bonding progress).
+  const mastTop = ry - h - 22
+  canvas.drawLine(rx, ry - h, rx, mastTop, stroke(palette.paper, 1.5, 0.9))
+  canvas.drawLine(rx, mastTop, lx - 6, mastTop, stroke(palette.paper, 1.5, 0.9))
+  canvas.drawLine(lx - 2, mastTop + 5, lx + (rx - lx) * 0.5, mastTop + 5, stroke(palette.fog, 2, 0.5))
+  // One work lamp.
+  canvas.drawCircle((lx + rx) / 2, y - h - (w + d) / 4 + 8, 2.5, fill(palette.sodium))
+}
+
+function paintRubble(canvas: SkCanvas, b: PlacedBuilding) {
+  const { x, y, w, d } = b
+  const base = fill(buildingFaces.left)
+  quad(canvas, [x - w, y - w / 2, x - w * 0.3, y - w / 2 - 10, x + d * 0.4, y - 7, x + d, y - d / 2, x, y], base)
+  quad(canvas, [x - w * 0.5, y - 6, x - w * 0.1, y - 14, x + d * 0.3, y - 4], fill(buildingFaces.top))
+  canvas.drawCircle(x - w * 0.2, y - 16, 4, fill(palette.granite, 0.5))
+}
+
+function paintGraveyard(canvas: SkCanvas, layout: DistrictLayout, tombstones: PaintedTombstone[], focusColor: string) {
+  const hill = layout.hill!
+  canvas.drawOval(Skia.XYWHRect(hill.cx - hill.rx, hill.cy - hill.ry, hill.rx * 2, hill.ry * 2), fill(palette.moss))
+  // One lamp, nothing else lit.
+  const lampX = layout.width - 40
+  const lampBase = hill.cy - hill.ry * 0.2
+  canvas.drawLine(lampX, lampBase, lampX, lampBase - 120, stroke(palette.granite, 1.5))
+  canvas.drawCircle(lampX, lampBase - 122, 4, fill(palette.sodium))
+
+  for (const t of tombstones) {
+    const { x, y, w, h } = t.placed
+    const r = w / 2
+    const slab = fill(palette.granite)
+    canvas.drawCircle(x, y - h + r, r, slab)
+    canvas.drawRect(Skia.XYWHRect(x - r, y - h + r, w, h - r), slab)
+    if (t.selected) {
+      const outline = stroke(focusColor, 1.5)
+      canvas.drawCircle(x, y - h + r, r + 2, outline)
+    }
+  }
+}
