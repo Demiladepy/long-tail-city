@@ -5,6 +5,7 @@ import path from "node:path";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import { creditStats, topSolanaPools } from "./coingecko.js";
+import { relayStats, startRelay } from "./relay.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const mocksDir = path.resolve(here, "../../docs/mocks");
@@ -21,8 +22,11 @@ app.get("/v1/city/snapshot", async () => mock("snapshot.json"));
 app.get("/v1/building/:id/check", async () => mock("building-check.json"));
 app.get("/v1/block/:wallet", async () => mock("block.json"));
 
-// First real call, to prove the key and call logging work.
+// Debug only. Remove or protect before this is deployed publicly.
 app.get("/debug/pools", async () => topSolanaPools());
+app.get("/debug/relay", async () => relayStats());
 
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: "0.0.0.0" });
+
+if (process.env.RELAY_ENABLED === "true") void startRelay();
