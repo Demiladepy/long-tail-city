@@ -62,19 +62,34 @@ export function buildingSize(building: Building, maxHeight: number) {
   return { w, d: Math.round(w * 0.8), h }
 }
 
-// Two rows: the bigger half stands at the back, the rest in front. If they do
-// not fit the screen width, the layout gets wider and the scene scrolls.
-export function layoutBuildings(buildings: Building[], viewWidth: number, height: number): DistrictLayout {
-  const groundBack = Math.round(height * 0.66)
-  const groundFront = Math.round(height * 0.9)
-  const maxHeight = Math.max(60, groundBack - ROOF_ROOM)
+// Rows of buildings, biggest market caps at the back. A small district is two
+// rows that fit the screen. A big one gets more rows (roughly a square city)
+// and is explored with pinch-zoom and pan.
+const SMALL_DISTRICT = 12
+const ROW_SPACING = 70
+
+export function rowCount(n: number) {
+  return n <= SMALL_DISTRICT ? 2 : Math.ceil(Math.sqrt(n / 2.5))
+}
+
+export function layoutBuildings(buildings: Building[], viewWidth: number, viewHeight: number): DistrictLayout {
+  const groundBack = Math.round(viewHeight * 0.66)
+  const rowsTotal = rowCount(buildings.length)
+  const spacing = rowsTotal <= 2 ? Math.round(viewHeight * 0.24) : ROW_SPACING
+  // In a big city, cap towers relative to the row gap so back rows stay visible.
+  const maxHeight = Math.max(
+    60,
+    rowsTotal <= 2 ? groundBack - ROOF_ROOM : Math.min(groundBack - ROOF_ROOM, spacing * 2.6),
+  )
 
   const sorted = [...buildings].sort((a, b) => b.mcap_usd - a.mcap_usd)
-  const split = Math.ceil(sorted.length / 2)
-  const rows = [sorted.slice(0, split), sorted.slice(split)]
+  const perRow = Math.max(1, Math.ceil(sorted.length / rowsTotal))
+  const rows = Array.from({ length: rowsTotal }, (_, r) => sorted.slice(r * perRow, (r + 1) * perRow))
+  const lastGround = groundBack + (rowsTotal - 1) * spacing
+  const height = Math.max(viewHeight, lastGround + Math.round(viewHeight * 0.1))
 
   const placedRows = rows.map((row, r) => {
-    const ground = r === 0 ? groundBack : groundFront
+    const ground = groundBack + r * spacing
     let cursor = SIDE_MARGIN
     // Tallest in the middle of the row reads as a skyline.
     const ordered = centreTallest(row)
@@ -107,7 +122,10 @@ function centreTallest<T extends { mcap_usd: number }>(row: T[]) {
 export function layoutGraveyard(tombstones: Tombstone[], viewWidth: number, height: number): DistrictLayout {
   const perRow = Math.max(3, Math.floor((viewWidth - 2 * SIDE_MARGIN) / 52))
   const rows = Math.max(1, Math.ceil(tombstones.length / perRow))
-  const hill = { cx: viewWidth / 2, cy: height * 0.78, rx: viewWidth * 0.62, ry: height * 0.22 }
+  // The hill grows with the number of rows so slabs never overlap.
+  const ry = Math.max(height * 0.22, rows * 18)
+  const hill = { cx: viewWidth / 2, cy: Math.max(height * 0.78, ry * 0.2 + 150), rx: viewWidth * 0.62, ry }
+  height = Math.max(height, Math.ceil(hill.cy + hill.ry))
   const top = hill.cy - hill.ry * 0.55
   const rowGap = (hill.ry * 1.1) / rows
   const placed = tombstones.map((t, i) => {

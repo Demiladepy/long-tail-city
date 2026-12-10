@@ -45,7 +45,9 @@ const TICKERS = [
 const STOCKS = ['AAPLx', 'TSLAx', 'NVDAx', 'MSFTx', 'SPYx', 'AMZNx', 'GOOGLx', 'METAx']
 const DEAD = ['MOTH', 'GNAT', 'FLEA', 'MITE', 'WISP', 'HUSK', 'SOOT', 'ASH', 'DUSK', 'VOID']
 
-export function demoBuildings(nowMs: number, seed = 7): Building[] {
+// `extra` adds that many more filler buildings, split between Downtown and New
+// Town, to test zoom, pan and frame rate on a big city.
+export function demoBuildings(nowMs: number, seed = 7, extra = 0): Building[] {
   const rand = seededRandom(seed)
   const buildings: Building[] = []
   const make = (symbol: string, district: DistrictId, i: number, status: BuildingStatus, isStock = false): Building => {
@@ -76,6 +78,12 @@ export function demoBuildings(nowMs: number, seed = 7): Building[] {
   TICKERS.slice(0, 9).forEach((s, i) => buildings.push(make(s, 'downtown', i, 'alive')))
   STOCKS.slice(0, 6).forEach((s, i) => buildings.push(make(s, 'stocks', i, 'alive', true)))
   TICKERS.slice(9, 19).forEach((s, i) => buildings.push(make(s, 'outskirts', i, i % 3 === 0 ? 'scaffolding' : 'alive')))
+  for (let i = 0; i < extra; i++) {
+    const district: DistrictId = i % 2 === 0 ? 'downtown' : 'outskirts'
+    const n = 100 + i
+    const status: BuildingStatus = district === 'outskirts' && i % 7 === 1 ? 'scaffolding' : 'alive'
+    buildings.push(make(`${TICKERS[i % TICKERS.length]}${Math.floor(i / TICKERS.length) + 2}`, district, n, status))
+  }
   return buildings
 }
 

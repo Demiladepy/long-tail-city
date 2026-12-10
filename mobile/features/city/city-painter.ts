@@ -156,6 +156,11 @@ function paintWindows(canvas: SkCanvas, b: PaintedBuilding, from: number[], to: 
   const darkRows = b.state === 'cracking' ? Math.ceil(rows * 0.45) : 0
   const canLight = buildingStates[b.state].windowsCanLight && (!isStock || b.stockMarketOpen)
 
+  // One path per window colour per face: hundreds of panes become three draw
+  // calls, which matters with 1,500 buildings.
+  const batches = new Map<string, ReturnType<typeof Skia.PathBuilder.Make>>()
+  const dx = to[0] - from[0]
+  const dy = to[1] - from[1]
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const seed = hash01(`${id}:${face}:${r}:${c}`)
@@ -171,10 +176,19 @@ function paintWindows(canvas: SkCanvas, b: PaintedBuilding, from: number[], to: 
       const u1 = u0 + ww
       const z0 = 6 + r * rowH + (rowH - wh) / 2
       const z1 = z0 + wh
-      const p = (u: number, z: number) => [from[0] + (to[0] - from[0]) * u, from[1] + (to[1] - from[1]) * u - z]
-      quad(canvas, [...p(u0, z0), ...p(u1, z0), ...p(u1, z1), ...p(u0, z1)], fill(color))
+      let path = batches.get(color)
+      if (!path) {
+        path = Skia.PathBuilder.Make()
+        batches.set(color, path)
+      }
+      path.moveTo(from[0] + dx * u0, from[1] + dy * u0 - z0)
+      path.lineTo(from[0] + dx * u1, from[1] + dy * u1 - z0)
+      path.lineTo(from[0] + dx * u1, from[1] + dy * u1 - z1)
+      path.lineTo(from[0] + dx * u0, from[1] + dy * u0 - z1)
+      path.close()
     }
   }
+  batches.forEach((path, color) => canvas.drawPath(path.detach(), fill(color)))
 }
 
 function paintCrack(canvas: SkCanvas, b: PlacedBuilding) {

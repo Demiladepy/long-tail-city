@@ -84,12 +84,15 @@ export function useCity(): { city: CityState | null; source: DataSource; error: 
   return { city, source, error: (live.error as Error | null) ?? null }
 }
 
+// EXPO_PUBLIC_DEMO_EXTRA=1500 fills the demo city with extra buildings for testing.
+const DEMO_EXTRA = Math.max(0, Math.min(5000, Number(process.env.EXPO_PUBLIC_DEMO_EXTRA) || 0))
+
 export function demoSnapshot(nowMs: number): CitySnapshot {
   const mock = snapshotMock as unknown as CitySnapshot
   return {
     ...mock,
     generated_at: new Date(nowMs).toISOString(),
-    buildings: [...mock.buildings, ...demoBuildings(nowMs)],
+    buildings: [...mock.buildings, ...demoBuildings(nowMs, 7, DEMO_EXTRA)],
     tombstones: [...mock.tombstones, ...demoTombstones(nowMs)],
   }
 }
