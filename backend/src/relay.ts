@@ -8,8 +8,14 @@ import { createRelayCore } from "./relay-core.js";
 
 const log = (m: string) => console.log(`[relay] ${m}`);
 
+let onDetection: ((d: unknown) => void) | undefined;
+const recordAndNotify = async (kind: string, payload: unknown) => {
+  await record(kind, payload);
+  if (kind === "detection") onDetection?.(payload);
+};
+
 const core = createRelayCore(
-  { cg, record, now: () => Date.now(), log, callsThisHour: () => creditStats().callsThisHour },
+  { cg, record: recordAndNotify, now: () => Date.now(), log, callsThisHour: () => creditStats().callsThisHour },
   {
     maxPools: Number(process.env.MAX_POOLS ?? 150),
     hourlyCallBudget: Number(process.env.HOURLY_CALL_BUDGET ?? 1500),
@@ -69,7 +75,8 @@ function connect() {
   sock.on("error", (e: Error) => log(`websocket error: ${e.message}`));
 }
 
-export async function startRelay() {
+export async function startRelay(opts: { onDetection?: (d: unknown) => void } = {}) {
+  onDetection = opts.onDetection;
   const pollMs = Number(process.env.POLL_MS ?? 30_000);
   log(`starting (poll every ${pollMs / 1000}s, max ${process.env.MAX_POOLS ?? 150} pools)`);
   connect();

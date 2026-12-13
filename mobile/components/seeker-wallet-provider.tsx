@@ -11,6 +11,8 @@ import {
   compileTransaction,
   createTransactionMessage,
   getBase58Decoder,
+  getBase64Decoder,
+  getBase64Encoder,
   getTransactionEncoder,
   Instruction,
   pipe,
@@ -36,6 +38,8 @@ export interface SeekerWalletContextValue {
   sendTransactions: (instructions: Instruction[]) => Promise<string>
   signIn: (payload?: SeekerSignInPayload) => Promise<SeekerSignInResult>
   signMessages: (message: Uint8Array) => Promise<Uint8Array>
+  /** Signs prepared transactions (base64 wire format) without sending them. Used by the flag and swaps. */
+  signTransactionsBase64: (transactions: string[]) => Promise<string[]>
 }
 
 const SeekerWalletContext = createContext<SeekerWalletContextValue>({} as SeekerWalletContextValue)
@@ -113,6 +117,14 @@ export function SeekerWalletProvider({
         const result = await client.signIn(payload)
         await setAuthorization(await client.restore())
         return result
+      },
+      async signTransactionsBase64(transactions) {
+        connected()
+        const encoder = getBase64Encoder()
+        const decoder = getBase64Decoder()
+        const payloads = transactions.map((t) => new Uint8Array(encoder.encode(t)))
+        const signed = await (await seeker()).signTransactions(payloads)
+        return signed.map((bytes) => decoder.decode(bytes))
       },
       async signMessages(message) {
         const { address } = connected()

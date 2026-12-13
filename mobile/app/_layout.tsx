@@ -5,6 +5,7 @@ import { useEffect } from 'react'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import 'react-native-reanimated'
 import { AppProviders } from '@/components/app-providers'
+import { useAlertRouting } from '@/features/wallet/notifications'
 import { useAppFonts } from '@/theme/fonts'
 
 SplashScreen.preventAutoHideAsync().catch(() => {})
@@ -23,9 +24,18 @@ export default function RootLayout() {
       <AppProviders>
         <Stack screenOptions={{ contentStyle: { backgroundColor: palette.skyInk }, headerShown: false }}>
           <Stack.Screen name="index" />
+          <Stack.Screen name="wallet" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="trade" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack>
+        <AlertRouting />
         <StatusBar style="light" />
       </AppProviders>
     </GestureHandlerRootView>
   )
+}
+
+// Crack alert taps (and the tap that launched the app) open the prepared sell.
+function AlertRouting() {
+  useAlertRouting()
+  return null
 }
