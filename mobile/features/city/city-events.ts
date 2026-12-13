@@ -1,0 +1,97 @@
+import { CitySnapshot, CityState, StreamEvent } from './city-types'
+
+// Trades older than this no longer light a window (the art board's 20 s fade).
+export const TRADE_MEMORY_MS = 20_000
+
+export function cityFromSnapshot(snapshot: CitySnapshot): CityState {
+  const buildings: CityState['buildings'] = {}
+  for (const building of snapshot.buildings) buildings[building.id] = building
+  return {
+    generatedAt: snapshot.generated_at,
+    districts: snapshot.districts,
+    buildings,
+    order: snapshot.buildings.map((b) => b.id),
+    tombstones: snapshot.tombstones,
+    trades: {},
+    cracks: {},
+    graduated: {},
+    rose: {},
+    fell: {},
+  }
+}
+
+// Applies one stream event. Pure: returns a new state and never mutates the old one.
+export function applyEvent(state: CityState, event: StreamEvent, nowMs: number = Date.parse(event.ts)): CityState {
+  switch (event.type) {
+    case 'trades': {
+      if (!state.buildings[event.building_id]) return state
+      const recent = (state.trades[event.building_id] ?? []).filter((t) => nowMs - t < TRADE_MEMORY_MS)
+      const added = Array.from({ length: Math.max(0, event.count) }, () => nowMs)
+      return { ...state, trades: { ...state.trades, [event.building_id]: [...recent, ...added] } }
+    }
+    case 'rise': {
+      const { building } = event
+      const exists = Boolean(state.buildings[building.id])
+      return {
+        ...state,
+        buildings: { ...state.buildings, [building.id]: building },
+        order: exists ? state.order : [...state.order, building.id],
+        rose: { ...state.rose, [building.id]: event.ts },
+      }
+    }
+    case 'crack': {
+      const building = state.buildings[event.building_id]
+      if (!building) return state
+      const { type: _type, building_id: _id, ...info } = event
+      return {
+        ...state,
+        buildings: { ...state.buildings, [building.id]: { ...building, status: 'cracking' } },
+        cracks: { ...state.cracks, [building.id]: info },
+      }
+    }
+    case 'collapse': {
+      const { [event.building_id]: _gone, ...buildings } = state.buildings
+      const alreadyBuried = state.tombstones.some((t) => t.id === event.tombstone.id)
+      return {
+        ...state,
+        buildings,
+        order: state.order.filter((id) => id !== event.building_id),
+        tombstones: alreadyBuried ? state.tombstones : [...state.tombstones, event.tombstone],
+        fell: { ...state.fell, [event.building_id]: event.ts },
+      }
+    }
+    case 'graduate': {
+      // A graduation moves the building up. It is never a crack or a collapse.
+      const building = state.buildings[event.building_id]
+      if (!building) return state
+      const status = building.status === 'scaffolding' ? 'alive' : building.status
+      return {
+        ...state,
+        buildings: { ...state.buildings, [building.id]: { ...building, status, current_pool: event.to_pool } },
+        graduated: { ...state.graduated, [building.id]: event.ts },
+      }
+    }
+    case 'price': {
+      const building = state.buildings[event.building_id]
+      if (!building) return state
+      return {
+        ...state,
+        buildings: {
+          ...state.buildings,
+          [building.id]: { ...building, mcap_usd: event.mcap_usd, change_24h_pct: event.change_24h_pct },
+        },
+      }
+    }
+  }
+}
+
+// Counts for the footer line: "Last hour ▲ 3 rose · ▼ 1 fell · 2 graduated".
+export function lastHourCounts(state: CityState, nowMs: number) {
+  const hourAgo = nowMs - 60 * 60 * 1000
+  const within = (record: Record<string, string>) =>
+    Object.values(record).filter((ts) => {
+      const t = Date.parse(ts)
+      return t >= hourAgo && t <= nowMs
+    }).length
+  return { rose: within(state.rose), fell: within(state.fell), graduated: within(state.graduated) }
+}
