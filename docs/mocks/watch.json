@@ -1,0 +1,18 @@
+{
+  "_note": "MOCK. Request/response examples for the watch endpoints.",
+  "POST /v1/watch": {
+    "request": {"device_id": "MOCK_DEVICE_ID", "building_id": "solana:MOCKPOOL1"},
+    "response": {"ok": true}
+  },
+  "DELETE /v1/watch": {
+    "request": {"device_id": "MOCK_DEVICE_ID", "building_id": "solana:MOCKPOOL1"},
+    "response": {"ok": true}
+  },
+  "GET /v1/watch/MOCK_DEVICE_ID": {
+    "response": {"building_ids": ["solana:MOCKPOOL1", "solana:MOCKPOOL2"]}
+  },
+  "POST /v1/push/register": {
+    "request": {"device_id": "MOCK_DEVICE_ID", "expo_push_token": "ExponentPushToken[MOCK]", "wallet": null},
+    "response": {"ok": true}
+  }
+}

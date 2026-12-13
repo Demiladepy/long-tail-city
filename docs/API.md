@@ -1,11 +1,13 @@
-# Long Tail City: Backend API (aligned to the team plan, v1)
+# Long Tail City: Backend API (v1, updated for the approved 9 Dec plan)
 
-Source of truth: the project plan's API contract. Mocks in `docs/mocks/` follow it.
-Seat B owns these endpoints. Changes are announced in standup and versioned under `/v1`.
+Source of truth: the project plan's API contract plus the approved 9 Dec proposal.
+Mocks in `docs/mocks/` follow this file. Seat B owns these endpoints. Contract changes
+are announced in the group chat before they are pushed.
 
 ## Ground rules
 - The CoinGecko key stays on the server. The app never calls CoinGecko directly.
-- Events state facts only. No opinions, no "scam" labels.
+- Events state facts only. No opinions, no "scam" or "rug" labels.
+- Life expectancy is a **measured rate from our own data**, never a prediction.
 - Show "Data by CoinGecko API" wherever the data appears.
 
 ## Endpoints
@@ -16,21 +18,48 @@ Seat B owns these endpoints. Changes are announced in standup and versioned unde
 | WSS | `/v1/city/stream` | not built | `stream-events.json` |
 | GET | `/v1/building/:id/check` | mock | `building-check.json` |
 | GET | `/v1/block/:wallet` | mock | `block.json` |
+| POST | `/v1/watch` | not built | `watch.json` |
+| DELETE | `/v1/watch` | not built | `watch.json` |
+| GET | `/v1/watch/:device_id` | not built | `watch.json` |
+| POST | `/v1/push/register` | not built | `watch.json` |
+| GET | `/v1/tombstones?since=` | not built | `tombstones.json` |
 | POST | `/v1/swap/order`, `/v1/swap/execute` | Seat C | n/a |
 | POST | `/v1/flag/tx`, `/v1/flag/submit` | Seat C | n/a |
-| POST | `/v1/push/register` | not built | n/a |
 
-Building `id` is `solana:<pool_address>`. `status` is `alive`, `cracking` or `collapsed`.
-Stream events: `trades`, `rise`, `crack`, `collapse`, `price`.
+## Buildings
+- `id` is `solana:<first_pool_address>` and **stays stable** for the life of the token (OPEN, see below).
+- `current_pool` is the pool the token trades in now. It changes when a token graduates.
+- `status` is `scaffolding | alive | cracking | collapsed`.
+  - `scaffolding`: token is still on a launchpad bonding curve.
+  - `cracking` and `collapsed`: see the rules below.
+- Stock buildings are view-only. No buy or sell path.
+
+## Stream events
+`trades`, `rise`, `crack`, `collapse`, `price`, and new: **`graduate`** (`building_id`, `from_pool`, `to_pool`, `source`, `ts`).
+A graduation moves a building up a level. It is never a crack or a collapse.
+`source` is `pointer` (CoinGecko named the new pool) or `inferred` (a new pool appeared for a token still on its curve).
+
+## Check card
+Adds `life_expectancy`: `{ horizon_hours, observed_survival_pct, sample_size, since, basis, note }`.
+It is `null` when we do not have enough similar tokens yet (threshold OPEN, proposal 30).
+
+## Watch and push
+- Watching a building needs no wallet or holdings. Alerts go to holders and watchers.
+- Keyed by `device_id`. `wallet` is optional on `/v1/push/register`.
+- Crack push payload: `kind`, `building_id`, `symbol`, `liquidity_change_pct`, `alert_id`, `crack_ts`, `sent_at`, `action: "exit"` (see `push-payload.json`).
+  The app can show "alert to exit in N seconds" from `sent_at` to its own sign time.
 
 ## Rules (from the plan)
 - **Crack:** reserve falls 50% or more within 15 minutes, confirmed by a remove event in `liquidity_events`.
-- **Collapse:** reserve under $1k, or 90% or more removed in one event.
-- **Tombstone:** written on collapse. Lifespan = collapse time minus pool creation. Peak = peak liquidity seen.
+- **Collapse:** reserve under $1k, or 90% or more removed in one event. Writes a tombstone.
+- **Graduation:** if CoinGecko points to a destination pool (field name to verify), emit `graduate` and keep the building. Never crack or collapse it.
 - **Check verdict:** blocked if liquidity under $10k, mint or freeze authority not revoked, or collapsed. Caution if liquidity $10k to $50k, pool age under 24h, or top-10 holders over 50%. Otherwise pass.
 
-## OPEN (not in the plan, needs a team decision)
-1. Migration filter: a token moving pools can look like a crack. Proposal: skip the crack if the same token gained liquidity in another pool within the same window.
-2. Main pool: proposal is the highest-liquidity pool when first seen.
-3. `/v1/block/:wallet` shape is not specified in the plan. The mock is a proposal.
-4. In the check card, does `null` mean "revoked" for mint and freeze authority?
+## OPEN (needs a team decision)
+1. Stable building id plus `current_pool` (proposed here). Confirm with Seat A and Seat C.
+2. Field names for graduation and the bonding-curve flag come from the proposal, not the plan. Verify with a real call.
+3. Watch is keyed by `device_id`. Confirm with Seat C how push registration is called.
+4. Minimum sample size before showing life expectancy.
+5. Should the app report exit timings back to the server for the README usage numbers?
+6. `/v1/block/:wallet` shape is not in the plan. The mock is a proposal.
+7. In the check card, does `null` mean "revoked" for mint and freeze authority?

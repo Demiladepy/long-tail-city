@@ -1,7 +1,7 @@
 [
   {"type": "trades", "building_id": "solana:MOCKPOOL1", "count": 4, "ts": "2026-12-09T20:00:05Z"},
   {"type": "rise", "building": {
-    "id": "solana:MOCKPOOL4", "token_mint": "MOCKMINT4", "symbol": "NEW", "name": "Mock New Token",
+    "id": "solana:MOCKPOOL4", "current_pool": "MOCKPOOL4", "token_mint": "MOCKMINT4", "symbol": "NEW", "name": "Mock New Token",
     "district": "outskirts", "mcap_usd": 30000, "liquidity_usd": 15000,
     "change_24h_pct": 0, "trades_5m": 2, "pool_created_at": "2026-12-09T20:00:00Z",
     "status": "alive", "live": true, "updated_at": "2026-12-09T20:00:00Z",
@@ -14,5 +14,7 @@
     "peak_liquidity_usd": 40000, "collapsed_at": "2026-12-08T21:12:00Z",
     "tx": "MOCK_TX_SIGNATURE", "remover": "MOCK_REMOVER_ADDRESS"
   }, "ts": "2026-12-08T21:12:00Z"},
+  {"type": "graduate", "building_id": "solana:MOCKPOOL5", "from_pool": "MOCKPOOL5", "to_pool": "MOCKPOOL6",
+   "source": "pointer", "ts": "2026-12-09T20:05:00Z"},
   {"type": "price", "building_id": "solana:MOCKPOOL1", "mcap_usd": 1260000, "change_24h_pct": -11.9, "ts": "2026-12-09T20:00:10Z"}
 ]
