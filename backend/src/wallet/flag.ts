@@ -3,6 +3,11 @@
 // The user signs a memo; the server only co-signs message bytes it built itself.
 import { randomUUID } from "node:crypto";
 import {
+  SOLANA_ERROR__TRANSACTION_ERROR__ACCOUNT_NOT_FOUND,
+  SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND,
+  SOLANA_ERROR__TRANSACTION_ERROR__INSUFFICIENT_FUNDS_FOR_FEE,
+  SOLANA_ERROR__TRANSACTION_ERROR__INSUFFICIENT_FUNDS_FOR_RENT,
+  SOLANA_ERROR__TRANSACTION_ERROR__INVALID_ACCOUNT_FOR_FEE,
   type Address,
   type KeyPairSigner,
   address,
@@ -35,7 +40,16 @@ export type FlagDeps = {
   status: (signature: string) => Promise<"processed" | "confirmed" | "finalized" | "failed" | null>;
   now: () => number;
   sleep?: (ms: number) => Promise<void>;
+  log?: (msg: string) => void;
 };
+
+// In production @solana/kit drops readable messages and keeps only codes, so match codes too.
+const SPONSOR_OUT_CODES = new Set([
+  SOLANA_ERROR__TRANSACTION_ERROR__ACCOUNT_NOT_FOUND,
+  SOLANA_ERROR__TRANSACTION_ERROR__INSUFFICIENT_FUNDS_FOR_FEE,
+  SOLANA_ERROR__TRANSACTION_ERROR__INVALID_ACCOUNT_FOR_FEE,
+  SOLANA_ERROR__TRANSACTION_ERROR__INSUFFICIENT_FUNDS_FOR_RENT,
+]);
 
 type Pending = { messageBytes: Uint8Array; wallet: string; building_id: string; created: number };
 
@@ -118,11 +132,19 @@ export function createFlag(deps: FlagDeps) {
       } catch (e) {
         // @solana/kit puts the RPC's reason on `cause` ("Transaction simulation failed" is the outer message).
         let msg = "";
-        for (let x: any = e; x; x = x.cause) msg += ` ${x.message ?? x}`;
-        if (/pay transaction fees|insufficient (funds|lamports)|AccountNotFound/i.test(msg)) {
+        const codes = new Set<unknown>();
+        for (let x: any = e; x; x = x.cause) {
+          msg += ` ${x.message ?? x}`;
+          if (x.context?.__code != null) codes.add(x.context.__code);
+        }
+        if ([...codes].some((c) => SPONSOR_OUT_CODES.has(c as never)) || /pay transaction fees|insufficient (funds|lamports)|AccountNotFound/i.test(msg)) {
+          deps.log?.(`flag sponsor ${deps.feePayer.address} needs devnet SOL`);
           throw new FlagError(503, "The flag sponsor is out of devnet SOL. We have been told; try again shortly.");
         }
-        if (/blockhash not found|expired/i.test(msg)) throw new FlagError(409, "This flag took too long to sign. Plant it again.");
+        if (codes.has(SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND) || /blockhash not found|expired/i.test(msg)) {
+          throw new FlagError(409, "This flag took too long to sign. Plant it again.");
+        }
+        deps.log?.(`flag submit rejected by devnet: codes ${[...codes].join(",") || "none"};${msg.slice(0, 300)}`);
         throw new FlagError(502, "Devnet did not accept the flag. Try again.");
       }
       const expected = getSignatureFromTransaction(signed);
