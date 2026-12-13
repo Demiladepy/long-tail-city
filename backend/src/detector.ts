@@ -115,6 +115,12 @@ export class Detector {
     return key ? this.buildings.get(key)!.status : null;
   }
 
+  // Stable building id ("solana:<first pool>") for a current or retired pool, or null if unknown.
+  buildingId(poolId: string) {
+    const key = this.poolToBuilding.get(poolId);
+    return key ? `solana:${key}` : null;
+  }
+
   onSample(s: PoolSample): Detection[] {
     const out: Detection[] = [];
     let key = this.poolToBuilding.get(s.poolId);

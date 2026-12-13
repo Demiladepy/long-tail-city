@@ -123,6 +123,8 @@ export function CityScreen() {
           <UiText variant="bodySmall" color={colors.textSecondary}>
             {source === 'demo'
               ? 'Demo data · contract mocks'
+              : source === 'server-mock'
+                ? 'Mock data · the server has no CoinGecko key yet'
               : city
                 ? `Live · updated ${formatAgo(now - Date.parse(city.generatedAt))}`
                 : 'Live · connecting'}

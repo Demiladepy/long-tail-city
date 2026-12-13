@@ -14,7 +14,7 @@ are announced in the group chat before they are pushed.
 | Method | Path | Status | Mock |
 |---|---|---|---|
 | GET | `/health` | built | n/a |
-| GET | `/v1/city/snapshot` | mock | `snapshot.json` |
+| GET | `/v1/city/snapshot` | built (live with a CoinGecko key; mock marked `source: "mock"` without) | `snapshot.json` |
 | WSS | `/v1/city/stream` | not built | `stream-events.json` |
 | GET | `/v1/building/:id/check` | mock | `building-check.json` |
 | GET | `/v1/block/:wallet?device_id=`, `/v1/block?device_id=` | built (Seat C) | `block.json` |
@@ -40,6 +40,15 @@ are announced in the group chat before they are pushed.
 `trades`, `rise`, `crack`, `collapse`, `price`, and new: **`graduate`** (`building_id`, `from_pool`, `to_pool`, `source`, `ts`).
 A graduation moves a building up a level. It is never a crack or a collapse.
 `source` is `pointer` (CoinGecko named the new pool) or `inferred` (a new pool appeared for a token still on its curve).
+
+## Live snapshot (src/city/city.ts)
+- Downtown: megafilter, Solana, `sort=reserve_in_usd_desc`, `reserve_in_usd_min=50000`, 5 pages (100 pools), every 15 min.
+- Stock District: megafilter `quote_token_preset=rwa_stock`; the stock token's own price, 24h change and market cap from the simple token-price endpoint.
+- New Town: pools the relay polls. Graveyard: tombstones from collapse detections, kept in `data/tombstones.json`.
+- Downtown and stock pools refreshed every 2 min (one multi-pool call per 50). Shares `HOURLY_CALL_BUDGET` with the relay.
+- One building per token (Downtown > Stocks > New Town, then deepest pool). Ids come from the detector, so a graduated token keeps its building and `current_pool` moves.
+- New fields: `source` (`live` | `mock`), `stage`, `bonding_pct`, `migrated_to`, `price_usd`. `change_24h_pct` is `null` when the token is on the quote side of its pool (no honest number).
+- A collapsed building stays (fallen) for 10 min, then only its tombstone remains.
 
 ## Check card
 Adds `life_expectancy`: `{ horizon_hours, observed_survival_pct, sample_size, since, basis, note }`.
