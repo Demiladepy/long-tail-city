@@ -1,8 +1,9 @@
 import snapshotMock from '@mocks/snapshot.json'
 import streamMock from '@mocks/stream-events.json'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useReducer } from 'react'
-import { applyEvent, cityFromSnapshot } from './city-events'
+import { useEffect, useReducer, useState } from 'react'
+import { applyEvent, cityFromSnapshot, resyncFromSnapshot } from './city-events'
+import { connectCityStream, streamUrl } from './city-stream'
 import { CitySnapshot, CityState, StreamEvent } from './city-types'
 import { demoBuildings, demoTombstones, seededRandom } from './demo-city'
 
@@ -12,21 +13,32 @@ export const API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '')
 
 export type DataSource = 'live' | 'demo' | 'server-mock'
 
-type Action = { type: 'reset'; city: CityState } | { type: 'event'; event: StreamEvent; nowMs: number }
+type Action =
+  | { type: 'reset'; city: CityState }
+  | { type: 'resync'; snapshot: CitySnapshot }
+  | { type: 'event'; event: StreamEvent; nowMs: number }
 
 function reducer(state: CityState | null, action: Action): CityState | null {
   if (action.type === 'reset') return action.city
+  if (action.type === 'resync') return resyncFromSnapshot(state, action.snapshot)
   return state ? applyEvent(state, action.event, action.nowMs) : state
 }
 
-export function useCity(): { city: CityState | null; source: DataSource; error: Error | null } {
+export function useCity(): {
+  city: CityState | null
+  source: DataSource
+  streaming: boolean
+  error: Error | null
+} {
   const source: DataSource = API_URL ? 'live' : 'demo'
   const [city, dispatch] = useReducer(reducer, null)
+  const [streaming, setStreaming] = useState(false)
 
   const live = useQuery({
     queryKey: ['city-snapshot', API_URL],
     enabled: source === 'live',
-    refetchInterval: 15_000,
+    // With the stream up the snapshot is only a resync; without it, it is the only feed.
+    refetchInterval: streaming ? 60_000 : 15_000,
     queryFn: async () => {
       const res = await fetch(`${API_URL}/v1/city/snapshot`)
       if (!res.ok) throw new Error(`Snapshot request failed (${res.status})`)
@@ -34,10 +46,23 @@ export function useCity(): { city: CityState | null; source: DataSource; error: 
     },
   })
 
-  // Live: each snapshot replaces the city until the stream (/v1/city/stream) is built.
+  // Live: each snapshot resyncs the city; the stream moves it in between.
   useEffect(() => {
-    if (live.data) dispatch({ type: 'reset', city: cityFromSnapshot(live.data) })
+    if (live.data) dispatch({ type: 'resync', snapshot: live.data })
   }, [live.data])
+
+  const { refetch } = live
+  useEffect(() => {
+    if (source !== 'live' || !API_URL) return
+    return connectCityStream({
+      url: streamUrl(API_URL),
+      onEvent: (event) => dispatch({ type: 'event', event, nowMs: Date.now() }),
+      onHello: (reconnect) => {
+        if (reconnect) void refetch()
+      },
+      onStatus: setStreaming,
+    })
+  }, [source, refetch])
 
   // Demo: contract mocks plus filler, then the mock stream replayed with fresh timestamps.
   useEffect(() => {
@@ -83,7 +108,7 @@ export function useCity(): { city: CityState | null; source: DataSource; error: 
 
   // The server answers with its mocks until it has a CoinGecko key: say so, never call it live.
   const shown: DataSource = source === 'live' && live.data?.source === 'mock' ? 'server-mock' : source
-  return { city, source: shown, error: (live.error as Error | null) ?? null }
+  return { city, source: shown, streaming, error: (live.error as Error | null) ?? null }
 }
 
 // EXPO_PUBLIC_DEMO_EXTRA=1500 fills the demo city with extra buildings for testing.

@@ -15,7 +15,7 @@ are announced in the group chat before they are pushed.
 |---|---|---|---|
 | GET | `/health` | built | n/a |
 | GET | `/v1/city/snapshot` | built (live with a CoinGecko key; mock marked `source: "mock"` without) | `snapshot.json` |
-| WSS | `/v1/city/stream` | not built | `stream-events.json` |
+| WSS | `/v1/city/stream` | built | `stream-events.json` |
 | GET | `/v1/building/:id/check` | mock | `building-check.json` |
 | GET | `/v1/block/:wallet?device_id=`, `/v1/block?device_id=` | built (Seat C) | `block.json` |
 | POST | `/v1/watch` | built (Seat C) | `watch.json` |
@@ -40,6 +40,14 @@ are announced in the group chat before they are pushed.
 `trades`, `rise`, `crack`, `collapse`, `price`, and new: **`graduate`** (`building_id`, `from_pool`, `to_pool`, `source`, `ts`).
 A graduation moves a building up a level. It is never a crack or a collapse.
 `source` is `pointer` (CoinGecko named the new pool) or `inferred` (a new pool appeared for a token still on its curve).
+
+How the server makes them (src/city/stream.ts):
+- On connect the server sends `{"type":"hello","source":"live"|"mock","ts"}`. Mock snapshots never stream.
+- `crack` and `graduate` come straight from the detector; `collapse` only with its named tombstone.
+- `rise`, `trades`, `price` come from comparing snapshots every 5 s. `trades.count` is CoinGecko's 5-minute trade count scaled to the time since the building's last refresh (max 20): it lights windows at the real pace, it is not a list of single trades.
+- `price.change_24h_pct` can be `null` (same rule as the snapshot).
+- One-way: anything a client sends is ignored. Ping every 25 s; up to 1000 clients, then 503. Other upgrade paths get 404.
+- The app reconnects with backoff (1 s up to 30 s), re-reads the snapshot on every reconnect, and while the stream is up re-reads it every 60 s (15 s without) as a resync that keeps lit windows, cracks and the last-hour record.
 
 ## Live snapshot (src/city/city.ts)
 - Downtown: megafilter, Solana, `sort=reserve_in_usd_desc`, `reserve_in_usd_min=50000`, 5 pages (100 pools), every 15 min.
