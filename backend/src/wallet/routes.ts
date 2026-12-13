@@ -13,7 +13,10 @@ import {
   type Signature,
   type Base64EncodedWireTransaction,
 } from "@solana/kit";
+import { type Block, type CityBuilding, createBlock } from "./block.js";
+import { cg } from "../coingecko.js";
 import { createFlag, FlagError, isAddress } from "./flag.js";
+import { createSeekerLookup } from "./seeker.js";
 import { createPusher, type CrackInput, type Pusher } from "./push.js";
 import { createStore, type Store, usageStats } from "./store.js";
 import { createSwap, SwapError, type Verdict } from "./swap.js";
@@ -52,6 +55,8 @@ export type WalletOptions = {
   /** Building verdict for the gated buy; wire this to the real check card when it is live. */
   verdict?: (buildingId: string) => Promise<Verdict | null>;
   fetchImpl?: typeof fetch;
+  /** The city's buildings (same source as /v1/city/snapshot), to map holdings to buildings. */
+  buildings?: () => Promise<CityBuilding[]>;
 };
 
 export async function registerWallet(app: FastifyInstance, opts: WalletOptions = {}) {
@@ -210,8 +215,29 @@ export async function registerWallet(app: FastifyInstance, opts: WalletOptions =
     }
   });
 
+  // ---- Your Block: holdings + PnL (CoinGecko), watched buildings, Seeker ID + Genesis badge ----
+  const block = createBlock({
+    cg,
+    buildings: opts.buildings ?? (async () => []),
+    watched: (d) => store.watched(d),
+    seeker: createSeekerLookup(mainnetUrl || "https://api.mainnet-beta.solana.com", log),
+    now: () => Date.now(),
+    log,
+  });
+  const blockRoute = async (wallet: string | undefined, deviceId: unknown, reply: FastifyReply) => {
+    if (wallet != null && !isAddress(wallet)) return reply.code(400).send({ error: "wallet is not a Solana address" });
+    if (deviceId != null && !deviceOk(deviceId)) return reply.code(400).send({ error: "bad device_id" });
+    if (!wallet && !deviceId) return reply.code(400).send({ error: "Give a wallet or a device_id" });
+    return block.get({ wallet: wallet ?? null, deviceId: (deviceId as string) ?? null });
+  };
+  // With a wallet: holdings + watched. Without (judges before connecting): watched only.
+  app.get("/v1/block/:wallet", async (req, reply) =>
+    blockRoute((req.params as { wallet: string }).wallet, (req.query as { device_id?: string }).device_id, reply),
+  );
+  app.get("/v1/block", async (req, reply) => blockRoute(undefined, (req.query as { device_id?: string }).device_id, reply));
+
   log(`ready · flag fee payer ${feePayer.address} (devnet)`);
-  return { store, pusher };
+  return { store, pusher, block };
 }
 
 async function topUpFeePayer(rpc: ReturnType<typeof createSolanaRpc<ReturnType<typeof devnetUrl>>>, payer: KeyPairSigner, log: (m: string) => void) {
@@ -228,10 +254,12 @@ async function topUpFeePayer(rpc: ReturnType<typeof createSolanaRpc<ReturnType<t
 }
 
 /** Hook for the relay: every crack becomes a push alert to watchers and holders. */
-export function alertOnDetection(pusher: Pusher, symbolFor?: (buildingId: string) => string | null) {
+export function alertOnDetection(pusher: Pusher, block?: Block, symbolFor?: (buildingId: string) => string | null) {
   return (d: unknown) => {
     const c = d as { type?: string } & CrackInput;
     if (c?.type !== "crack") return;
-    void pusher.crack({ ...c, symbol: c.symbol ?? symbolFor?.(c.building_id) ?? null }).catch(() => {});
+    void pusher
+      .crack({ ...c, symbol: c.symbol ?? symbolFor?.(c.building_id) ?? null }, block?.holdersOf(c.building_id))
+      .catch(() => {});
   };
 }

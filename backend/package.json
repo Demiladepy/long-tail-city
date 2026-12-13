@@ -7,10 +7,12 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "tsx src/detector.test.ts && tsx src/graduation.test.ts && tsx src/adapter.test.ts && tsx src/relay.test.ts && tsx src/dust.test.ts && tsx src/curve.test.ts && tsx src/wallet/wallet.test.ts"
+    "test": "tsx src/detector.test.ts && tsx src/graduation.test.ts && tsx src/adapter.test.ts && tsx src/relay.test.ts && tsx src/dust.test.ts && tsx src/curve.test.ts && tsx src/wallet/wallet.test.ts && tsx src/wallet/block.test.ts"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.0",
+    "@solana-mobile/skr-domain": "^1.1.1",
+    "@solana-mobile/skr-genesis-token": "^1.0.1",
     "@solana-program/memo": "^0.16.0",
     "@solana-program/system": "^0.16.0",
     "@solana/kit": "^8.6.0",

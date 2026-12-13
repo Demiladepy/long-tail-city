@@ -24,6 +24,7 @@ export default function RootLayout() {
       <AppProviders>
         <Stack screenOptions={{ contentStyle: { backgroundColor: palette.skyInk }, headerShown: false }}>
           <Stack.Screen name="index" />
+          <Stack.Screen name="block" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
           <Stack.Screen name="wallet" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
           <Stack.Screen name="trade" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack>

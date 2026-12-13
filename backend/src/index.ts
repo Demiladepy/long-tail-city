@@ -19,18 +19,21 @@ await app.register(cors, { origin: true });
 app.get("/health", async () => ({ ok: true, ...creditStats() }));
 
 // Mock endpoints: the app and wallet people build against these first.
-app.get("/v1/city/snapshot", async () => mock("snapshot.json"));
+// One source for the city, so Your Block maps holdings to the same buildings the app draws.
+// Seat B: swap this for the live snapshot builder and the block follows automatically.
+const snapshot = () => mock("snapshot.json");
+app.get("/v1/city/snapshot", async () => snapshot());
 app.get("/v1/building/:id/check", async () => mock("building-check.json"));
-app.get("/v1/block/:wallet", async () => mock("block.json"));
 
 // Debug only. Remove or protect before this is deployed publicly.
 app.get("/debug/pools", async () => topSolanaPools());
 app.get("/debug/relay", async () => relayStats());
 
 // Seat C: watch, push, flag (devnet), swap (Jupiter, mainnet).
-const wallet = await registerWallet(app);
+// Also serves /v1/block/:wallet (holdings + watched + Seeker ID).
+const wallet = await registerWallet(app, { buildings: async () => (await snapshot()).buildings });
 
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: "0.0.0.0" });
 
-if (process.env.RELAY_ENABLED === "true") void startRelay({ onDetection: alertOnDetection(wallet.pusher) });
+if (process.env.RELAY_ENABLED === "true") void startRelay({ onDetection: alertOnDetection(wallet.pusher, wallet.block) });

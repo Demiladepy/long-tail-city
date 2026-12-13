@@ -1,7 +1,22 @@
 {
+  "_note": "MOCK of GET /v1/block/:wallet?device_id=… (and GET /v1/block?device_id=… with no wallet: holdings null, seeker null).",
   "wallet": "MOCK_WALLET_ADDRESS",
-  "total_value_usd": 42.1,
+  "generated_at": "2026-12-13T20:00:00Z",
+  "attribution": "Powered by CoinGecko API",
+  "seeker": {"name": "alice.skr", "name_source": "primary", "genesis": true, "genesis_mint": "MOCK_SGT_MINT"},
+  "total_value_usd": 661.2,
+  "total_unrealized_pnl_usd": -88.0,
+  "total_realized_pnl_usd": 12.5,
   "holdings": [
-    {"building_id": "solana:MOCKPOOL2", "symbol": "CRCK", "status": "cracking", "value_usd": 42.1, "pnl_usd": -18.4}
+    {"held": true, "building_id": "solana:MOCKPOOL2", "mint": "MOCKMINT2", "symbol": "CRCK", "name": "Mock Cracking Token",
+     "status": "cracking", "balance": "1200000", "balance_raw": "1200000000000", "decimals": 6,
+     "price_usd": 0.000176, "value_usd": 211.2, "change_24h_pct": -58.0, "unrealized_pnl_usd": -88.0, "realized_pnl_usd": 0, "native": false},
+    {"held": true, "building_id": null, "mint": "So11111111111111111111111111111111111111112", "symbol": "SOL", "name": "Solana",
+     "status": null, "balance": "2.5", "balance_raw": "2500000000", "decimals": 9,
+     "price_usd": 180, "value_usd": 450, "change_24h_pct": 1.2, "unrealized_pnl_usd": null, "realized_pnl_usd": null, "native": true}
+  ],
+  "holdings_error": null,
+  "watched": [
+    {"held": false, "building_id": "solana:MOCKPOOL1", "mint": "MOCKMINT1", "symbol": "MOCK", "status": "alive"}
   ]
 }

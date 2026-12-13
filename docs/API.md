@@ -17,14 +17,16 @@ are announced in the group chat before they are pushed.
 | GET | `/v1/city/snapshot` | mock | `snapshot.json` |
 | WSS | `/v1/city/stream` | not built | `stream-events.json` |
 | GET | `/v1/building/:id/check` | mock | `building-check.json` |
-| GET | `/v1/block/:wallet` | mock | `block.json` |
-| POST | `/v1/watch` | not built | `watch.json` |
-| DELETE | `/v1/watch` | not built | `watch.json` |
-| GET | `/v1/watch/:device_id` | not built | `watch.json` |
-| POST | `/v1/push/register` | not built | `watch.json` |
+| GET | `/v1/block/:wallet?device_id=`, `/v1/block?device_id=` | built (Seat C) | `block.json` |
+| POST | `/v1/watch` | built (Seat C) | `watch.json` |
+| DELETE | `/v1/watch` | built (Seat C) | `watch.json` |
+| GET | `/v1/watch/:device_id` | built (Seat C) | `watch.json` |
+| POST | `/v1/push/register` | built (Seat C) | `watch.json` |
 | GET | `/v1/tombstones?since=` | not built | `tombstones.json` |
-| POST | `/v1/swap/order`, `/v1/swap/execute` | Seat C | n/a |
-| POST | `/v1/flag/tx`, `/v1/flag/submit` | Seat C | n/a |
+| POST | `/v1/swap/order`, `/v1/swap/execute` | built (Seat C) | n/a |
+| POST | `/v1/flag/tx`, `/v1/flag/submit` | built (Seat C) | n/a |
+| POST | `/v1/push/mute`, `/v1/push/test`, `/v1/exit/timing` | built (Seat C) | n/a |
+| GET | `/v1/stats/usage` | built (Seat C) | n/a |
 
 ## Buildings
 - `id` is `solana:<first_pool_address>` and **stays stable** for the life of the token (OPEN, see below).
@@ -60,6 +62,6 @@ It is `null` when we do not have enough similar tokens yet (threshold OPEN, prop
 2. Field names for graduation and the bonding-curve flag come from the proposal, not the plan. Verify with a real call.
 3. Watch is keyed by `device_id`. Confirm with Seat C how push registration is called.
 4. Minimum sample size before showing life expectancy.
-5. Should the app report exit timings back to the server for the README usage numbers?
-6. `/v1/block/:wallet` shape is not in the plan. The mock is a proposal.
+5. ~~Exit timings~~ Yes: `POST /v1/exit/timing`, read with `GET /v1/stats/usage`.
+6. ~~`/v1/block/:wallet` shape~~ Decided (Seat C): see `block.json`. Holdings from CoinGecko wallet balances + PnL, mapped to the token's deepest building; `watched` lists watched buildings not already held; `seeker` has the .skr name and Genesis Token badge. Cached 60 s per wallet.
 7. In the check card, does `null` mean "revoked" for mint and freeze authority?
