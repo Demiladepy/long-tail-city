@@ -1,8 +1,10 @@
 import { radius } from '@theme'
 import { useEffect, useState } from 'react'
 import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { router } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AttributionPlaque } from '@/components/attribution-plaque'
+import { BuildingActions } from '@/features/wallet/building-actions'
 import { useTheme } from '@/theme/theme-provider'
 import { UiText } from '@/theme/ui-text'
 import { lastHourCounts } from './city-events'
@@ -41,10 +43,14 @@ export function CityScreen() {
         <UiText variant="displayL" accessibilityRole="header">
           Long Tail City
         </UiText>
-        {/* TODO: Your Block screen. Needs the wallet, so a development build. */}
-        <View style={[styles.pill, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint="Opens your wallet, alerts and watched buildings"
+          onPress={() => router.push('/wallet')}
+          style={[styles.pill, { borderColor: colors.border, backgroundColor: colors.surface }]}
+        >
           <UiText variant="body">Your Block</UiText>
-        </View>
+        </Pressable>
       </View>
 
       <ScrollView
@@ -100,6 +106,8 @@ export function CityScreen() {
       </View>
 
       <View style={[styles.footer, { borderColor: colors.border }]}>
+        {/* Seat C: wallet actions for the tapped building. Moves into the check card when it lands. */}
+        {selectedId && city?.buildings[selectedId] && <BuildingActions building={city.buildings[selectedId]} />}
         <View style={styles.footerRow}>
           <UiText variant="numberM">Last hour</UiText>
           {counts ? (

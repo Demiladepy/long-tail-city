@@ -47,7 +47,14 @@
           }
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-notifications",
+        {
+          "color": "#FFB547",
+          "defaultChannel": "building-alerts"
+        }
+      ]
     ],
     "experiments": {
       "reactCompiler": true,
