@@ -18,7 +18,8 @@ export interface Building {
   district: DistrictId
   mcap_usd: number
   liquidity_usd: number
-  change_24h_pct: number
+  // null when we have no honest number (token on the quote side of its pool).
+  change_24h_pct: number | null
   trades_5m: number
   pool_created_at: string
   status: BuildingStatus
@@ -40,6 +41,8 @@ export interface Tombstone {
 }
 
 export interface CitySnapshot {
+  // 'mock' when the server has no CoinGecko key yet and serves the contract mocks.
+  source?: 'live' | 'mock'
   generated_at: string
   attribution: string
   districts: District[]

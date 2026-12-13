@@ -45,5 +45,8 @@ export function buildingFact(building: Building, city: CityState) {
   if (building.status === 'scaffolding') return 'on a bonding curve'
   if (city.graduated[building.id]) return 'graduated to a DEX pool'
   if (building.is_stock) return `${formatUsd(building.mcap_usd)} market cap`
-  return `${formatUsd(building.liquidity_usd)} liquidity · ${formatPct(building.change_24h_pct, 1)} 24h`
+  const change = building.change_24h_pct
+  return change == null
+    ? `${formatUsd(building.liquidity_usd)} liquidity`
+    : `${formatUsd(building.liquidity_usd)} liquidity · ${formatPct(change, 1)} 24h`
 }

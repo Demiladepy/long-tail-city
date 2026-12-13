@@ -3,19 +3,20 @@
 import WebSocket from "ws";
 import { cg, creditStats } from "./coingecko.js";
 import { record } from "./recorder.js";
-import { parseNewTokenMessage } from "./adapter.js";
+import { parseNewTokenMessage, type RawPool } from "./adapter.js";
 import { createRelayCore } from "./relay-core.js";
 
 const log = (m: string) => console.log(`[relay] ${m}`);
 
 let onDetection: ((d: unknown) => void) | undefined;
+let onPool: ((p: RawPool, source: string) => void) | undefined;
 const recordAndNotify = async (kind: string, payload: unknown) => {
   await record(kind, payload);
   if (kind === "detection") onDetection?.(payload);
 };
 
 const core = createRelayCore(
-  { cg, record: recordAndNotify, now: () => Date.now(), log, callsThisHour: () => creditStats().callsThisHour },
+  { cg, record: recordAndNotify, onPool: (p, source) => onPool?.(p, source), now: () => Date.now(), log, callsThisHour: () => creditStats().callsThisHour },
   {
     maxPools: Number(process.env.MAX_POOLS ?? 150),
     hourlyCallBudget: Number(process.env.HOURLY_CALL_BUDGET ?? 1500),
@@ -75,8 +76,14 @@ function connect() {
   sock.on("error", (e: Error) => log(`websocket error: ${e.message}`));
 }
 
-export async function startRelay(opts: { onDetection?: (d: unknown) => void } = {}) {
+/** The relay's detector: the live city reads building status and stable ids from it. */
+export const relayDetector = core.detector;
+
+export async function startRelay(
+  opts: { onDetection?: (d: unknown) => void; onPool?: (p: RawPool, source: string) => void } = {},
+) {
   onDetection = opts.onDetection;
+  onPool = opts.onPool;
   const pollMs = Number(process.env.POLL_MS ?? 30_000);
   log(`starting (poll every ${pollMs / 1000}s, max ${process.env.MAX_POOLS ?? 150} pools)`);
   connect();

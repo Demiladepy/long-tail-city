@@ -10,7 +10,7 @@ import { demoBuildings, demoTombstones, seededRandom } from './demo-city'
 // Without it the app runs on the contract mocks plus demo filler.
 export const API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '')
 
-export type DataSource = 'live' | 'demo'
+export type DataSource = 'live' | 'demo' | 'server-mock'
 
 type Action = { type: 'reset'; city: CityState } | { type: 'event'; event: StreamEvent; nowMs: number }
 
@@ -81,7 +81,9 @@ export function useCity(): { city: CityState | null; source: DataSource; error: 
     }
   }, [source])
 
-  return { city, source, error: (live.error as Error | null) ?? null }
+  // The server answers with its mocks until it has a CoinGecko key: say so, never call it live.
+  const shown: DataSource = source === 'live' && live.data?.source === 'mock' ? 'server-mock' : source
+  return { city, source: shown, error: (live.error as Error | null) ?? null }
 }
 
 // EXPO_PUBLIC_DEMO_EXTRA=1500 fills the demo city with extra buildings for testing.

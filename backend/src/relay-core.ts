@@ -10,6 +10,8 @@ export type Deps = {
   now: () => number;
   log: (msg: string) => void;
   callsThisHour: () => number;
+  /** Optional: every raw pool the relay fetches, with why it is watched. The live city snapshot uses it. */
+  onPool?: (pool: RawPool, source: string) => void;
 };
 
 export type RelayConfig = {
@@ -169,7 +171,10 @@ export function createRelayCore(deps: Deps, cfg: Partial<RelayConfig> = {}) {
         const now = deps.now();
         for (const p of res.data ?? []) {
           const s = poolToSample(p, now);
-          if (s) await ingest(s);
+          if (s) {
+            deps.onPool?.(p, watch.get(s.poolId)?.source ?? "relay");
+            await ingest(s);
+          }
         }
       } catch (err) {
         counts.pollErrors++;
@@ -188,7 +193,10 @@ export function createRelayCore(deps: Deps, cfg: Partial<RelayConfig> = {}) {
         for (const p of res.data ?? []) {
           const s = poolToSample(p, now);
           if (!s) continue;
-          if (addPool(s.poolId, "new_pools")) await ingest(s);
+          if (addPool(s.poolId, "new_pools")) {
+            deps.onPool?.(p, "new_pools");
+            await ingest(s);
+          }
         }
       } catch (err) {
         counts.pollErrors++;

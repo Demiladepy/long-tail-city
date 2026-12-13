@@ -4,8 +4,11 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
-import { creditStats, topSolanaPools } from "./coingecko.js";
-import { relayStats, startRelay } from "./relay.js";
+import { cg, creditStats, topSolanaPools } from "./coingecko.js";
+import { relayDetector, relayStats, startRelay } from "./relay.js";
+import { createCity, type Tombstone } from "./city/city.js";
+import type { Detection } from "./detector.js";
+import { mkdir, writeFile } from "node:fs/promises";
 import { alertOnDetection, registerWallet } from "./wallet/routes.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -19,15 +22,46 @@ await app.register(cors, { origin: true });
 app.get("/health", async () => ({ ok: true, ...creditStats() }));
 
 // Mock endpoints: the app and wallet people build against these first.
+// The live city (src/city/city.ts). Without a CoinGecko key the server serves the contract
+// mocks and marks them `source: "mock"`, so the app labels them and never calls them live.
+const hasKey = Boolean(process.env.COINGECKO_API_KEY);
+const dataDir = path.resolve(process.cwd(), "data");
+const tombFile = path.join(dataDir, "tombstones.json");
+const city = createCity(
+  {
+    cg,
+    now: () => Date.now(),
+    callsThisHour: () => creditStats().callsThisHour,
+    log: (m) => app.log.info(`[city] ${m}`),
+    status: (pool) => relayDetector.status(pool),
+    buildingId: (pool) => relayDetector.buildingId(pool),
+    loadTombstones: async () => JSON.parse(await readFile(tombFile, "utf8")) as Tombstone[],
+    saveTombstones: async (t) => {
+      await mkdir(dataDir, { recursive: true });
+      await writeFile(tombFile, JSON.stringify(t));
+    },
+  },
+  {
+    hourlyCallBudget: Number(process.env.HOURLY_CALL_BUDGET ?? 1500),
+    downtownPages: Number(process.env.DOWNTOWN_PAGES ?? 5),
+  },
+);
+await city.load();
+let cached: { at: number; value: unknown } | null = null;
 // One source for the city, so Your Block maps holdings to the same buildings the app draws.
-// Seat B: swap this for the live snapshot builder and the block follows automatically.
-const snapshot = () => mock("snapshot.json");
+// Built at most every 5 s: one build serves every phone.
+const snapshot = async () => {
+  if (!hasKey) return { ...(await mock("snapshot.json")), source: "mock" };
+  if (!cached || Date.now() - cached.at > 5_000) cached = { at: Date.now(), value: city.snapshot() };
+  return cached.value as ReturnType<typeof city.snapshot>;
+};
 app.get("/v1/city/snapshot", async () => snapshot());
 app.get("/v1/building/:id/check", async () => mock("building-check.json"));
 
 // Debug only. Remove or protect before this is deployed publicly.
 app.get("/debug/pools", async () => topSolanaPools());
 app.get("/debug/relay", async () => relayStats());
+app.get("/debug/city", async () => city.stats());
 
 // Seat C: watch, push, flag (devnet), swap (Jupiter, mainnet).
 // Also serves /v1/block/:wallet (holdings + watched + Seeker ID).
@@ -36,4 +70,19 @@ const wallet = await registerWallet(app, { buildings: async () => (await snapsho
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: "0.0.0.0" });
 
-if (process.env.RELAY_ENABLED === "true") void startRelay({ onDetection: alertOnDetection(wallet.pusher, wallet.block) });
+const alert = alertOnDetection(wallet.pusher, wallet.block);
+if (process.env.RELAY_ENABLED === "true") {
+  void startRelay({
+    onDetection: (d) => {
+      alert(d);
+      city.onDetection(d as Detection);
+    },
+    onPool: (p) => city.onPool(p),
+  });
+}
+// Downtown, the Stock District and live numbers. Off with CITY_ENABLED=false, and without a key.
+if (hasKey && process.env.CITY_ENABLED !== "false") {
+  const tick = () => void city.tick().catch((e) => app.log.error(e));
+  tick();
+  setInterval(tick, 30_000);
+}
