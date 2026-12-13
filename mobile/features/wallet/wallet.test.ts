@@ -85,3 +85,24 @@ describe('wallet errors', () => {
     expect(walletErrorMessage({ code: 'no-wallet-found' })).toMatch(/No Solana wallet app/)
   })
 })
+
+describe('your block', async () => {
+  const { blockSign } = await import('./use-block')
+  const mock = (await import('@mocks/block.json')).default
+  it('the sign shows the Seeker ID, else a short address, else "Your block"', () => {
+    expect(
+      blockSign({
+        wallet: 'ABCDEFGHJKLMNPQRSTUV',
+        seeker: { name: 'alice.skr', name_source: 'primary', genesis: true, genesis_mint: null },
+      }),
+    ).toBe('alice.skr')
+    expect(blockSign({ wallet: 'ABCDEFGHJKLMNPQRSTUV', seeker: null })).toBe('ABCD…STUV')
+    expect(blockSign({ wallet: null, seeker: null })).toBe('Your block')
+  })
+  it('the contract mock carries attribution, Seeker identity, holdings and watched', () => {
+    expect(mock.attribution).toBe('Powered by CoinGecko API')
+    expect(mock.seeker.genesis).toBe(true)
+    expect(mock.holdings.every((h) => h.held === true)).toBe(true)
+    expect(mock.watched.every((w) => w.held === false)).toBe(true)
+  })
+})

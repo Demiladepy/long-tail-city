@@ -45,8 +45,8 @@ export function CityScreen() {
         </UiText>
         <Pressable
           accessibilityRole="button"
-          accessibilityHint="Opens your wallet, alerts and watched buildings"
-          onPress={() => router.push('/wallet')}
+          accessibilityHint="Opens the buildings you hold and watch"
+          onPress={() => router.push('/block')}
           style={[styles.pill, { borderColor: colors.border, backgroundColor: colors.surface }]}
         >
           <UiText variant="body">Your Block</UiText>
