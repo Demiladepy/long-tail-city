@@ -71,7 +71,7 @@ export type StreamEvent =
       source: 'pointer' | 'inferred'
       ts: string
     }
-  | { type: 'price'; building_id: string; mcap_usd: number; change_24h_pct: number; ts: string }
+  | { type: 'price'; building_id: string; mcap_usd: number; change_24h_pct: number | null; ts: string }
 
 export interface CrackInfo {
   liquidity_change_pct: number

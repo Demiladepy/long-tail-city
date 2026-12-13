@@ -20,6 +20,37 @@ export function cityFromSnapshot(snapshot: CitySnapshot): CityState {
   }
 }
 
+// A fresh snapshot while the stream is running: take the server's buildings and numbers, but keep
+// what the stream told us (lit windows, crack details, recent rises, falls, graduations) so a
+// resync never wipes the city's motion. A building the stream already buried stays buried.
+export function resyncFromSnapshot(state: CityState | null, snapshot: CitySnapshot): CityState {
+  const fresh = cityFromSnapshot(snapshot)
+  if (!state) return fresh
+  const buildings: CityState['buildings'] = {}
+  const order: string[] = []
+  for (const id of fresh.order) {
+    if (state.fell[id]) continue
+    buildings[id] = fresh.buildings[id]
+    order.push(id)
+  }
+  const cracks: CityState['cracks'] = {}
+  for (const [id, info] of Object.entries(state.cracks)) {
+    if (buildings[id]?.status === 'cracking') cracks[id] = info
+  }
+  const known = new Set(fresh.tombstones.map((t) => t.id))
+  return {
+    ...fresh,
+    buildings,
+    order,
+    tombstones: [...fresh.tombstones, ...state.tombstones.filter((t) => !known.has(t.id))],
+    trades: state.trades,
+    cracks,
+    graduated: state.graduated,
+    rose: state.rose,
+    fell: state.fell,
+  }
+}
+
 // Applies one stream event. Pure: returns a new state and never mutates the old one.
 export function applyEvent(state: CityState, event: StreamEvent, nowMs: number = Date.parse(event.ts)): CityState {
   switch (event.type) {

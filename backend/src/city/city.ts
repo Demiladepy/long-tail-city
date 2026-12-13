@@ -325,15 +325,18 @@ export function createCity(deps: CityDeps, cfg: Partial<CityConfig> = {}) {
   }
 
   /** From the relay: every collapse writes a tombstone, named from the pool we last saw. */
-  function onDetection(d: Detection) {
-    if (d.type !== "collapse") return;
-    if (tombstones.some((t) => t.id === d.tombstone.id)) return;
+  /** Returns the named tombstone for a new collapse (for the stream), else undefined. */
+  function onDetection(d: Detection): Tombstone | undefined {
+    if (d.type !== "collapse") return undefined;
+    if (tombstones.some((t) => t.id === d.tombstone.id)) return undefined;
     const pool = d.building_id.replace(/^solana:/, "");
     const rec = pools.get(pool) ?? [...pools.entries()].find(([a]) => deps.buildingId?.(a) === d.building_id)?.[1];
-    tombstones.unshift({ ...d.tombstone, symbol: rec?.symbol ?? "?" });
+    const t: Tombstone = { ...d.tombstone, symbol: rec?.symbol ?? "?" };
+    tombstones.unshift(t);
     tombstones = tombstones.slice(0, c.maxTombstones);
     collapsedAt.set(d.building_id, deps.now());
     void deps.saveTombstones?.(tombstones).catch(() => {});
+    return t;
   }
 
   return {

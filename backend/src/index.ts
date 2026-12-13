@@ -7,6 +7,7 @@ import cors from "@fastify/cors";
 import { cg, creditStats, topSolanaPools } from "./coingecko.js";
 import { relayDetector, relayStats, startRelay } from "./relay.js";
 import { createCity, type Tombstone } from "./city/city.js";
+import { createStreamHub } from "./city/stream.js";
 import type { Detection } from "./detector.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { alertOnDetection, registerWallet } from "./wallet/routes.js";
@@ -61,21 +62,28 @@ app.get("/v1/building/:id/check", async () => mock("building-check.json"));
 // Debug only. Remove or protect before this is deployed publicly.
 app.get("/debug/pools", async () => topSolanaPools());
 app.get("/debug/relay", async () => relayStats());
-app.get("/debug/city", async () => city.stats());
+app.get("/debug/city", async () => ({ ...city.stats(), stream: stream.stats() }));
 
 // Seat C: watch, push, flag (devnet), swap (Jupiter, mainnet).
 // Also serves /v1/block/:wallet (holdings + watched + Seeker ID).
 const wallet = await registerWallet(app, { buildings: async () => (await snapshot()).buildings });
 
+// WSS /v1/city/stream: crack, graduate and collapse as they happen; rise, trades and price
+// from comparing snapshots every 5 s. The app resyncs from the snapshot now and then.
+const stream = createStreamHub({ log: (m) => app.log.debug(`[stream] ${m}`) });
+stream.attach(app.server);
+
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: "0.0.0.0" });
+setInterval(() => void snapshot().then((s) => stream.onSnapshot(s)).catch((e) => app.log.error(e)), 5_000);
 
 const alert = alertOnDetection(wallet.pusher, wallet.block);
 if (process.env.RELAY_ENABLED === "true") {
   void startRelay({
     onDetection: (d) => {
       alert(d);
-      city.onDetection(d as Detection);
+      const tombstone = city.onDetection(d as Detection);
+      stream.onDetection(d as Detection, tombstone);
     },
     onPool: (p) => city.onPool(p),
   });
