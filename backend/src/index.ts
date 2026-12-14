@@ -59,6 +59,20 @@ const snapshot = async () => {
   return cached.value as ReturnType<typeof city.snapshot>;
 };
 app.get("/v1/city/snapshot", async () => snapshot());
+// Graveyard since a time (default: the last 24 h). Real collapses only; mock without a key.
+app.get("/v1/tombstones", async (req, reply) => {
+  const raw = (req.query as { since?: string }).since;
+  const since = raw ? Date.parse(raw) : Date.now() - 24 * 3_600_000;
+  if (!Number.isFinite(since)) return reply.code(400).send({ error: "since must be an ISO date, e.g. 2026-12-14T00:00:00Z" });
+  if (!hasKey) return { ...(await mock("tombstones.json")), source: "mock" };
+  return {
+    since: new Date(since).toISOString(),
+    generated_at: new Date().toISOString(),
+    tombstones: city.tombstonesSince(since),
+    attribution: "Powered by CoinGecko API",
+    source: "live",
+  };
+});
 // The check card. Without a CoinGecko key: the contract mock, marked as mock.
 const mainnet = createSolanaRpc(process.env.MAINNET_RPC_URL || "https://api.mainnet-beta.solana.com");
 const check = createCheck({
@@ -99,7 +113,11 @@ app.get("/debug/city", async () => ({ ...city.stats(), stream: stream.stats() })
 
 // Seat C: watch, push, flag (devnet), swap (Jupiter, mainnet).
 // Also serves /v1/block/:wallet (holdings + watched + Seeker ID).
-const wallet = await registerWallet(app, { buildings: async () => (await snapshot()).buildings });
+const wallet = await registerWallet(app, {
+  buildings: async () => (await snapshot()).buildings,
+  // Buys are gated by the real check card. Without live data there is no verdict, so no buys.
+  verdict: async (id) => (hasKey ? (await check.get(id)).verdict : null),
+});
 
 // WSS /v1/city/stream: crack, graduate and collapse as they happen; rise, trades and price
 // from comparing snapshots every 5 s. The app resyncs from the snapshot now and then.

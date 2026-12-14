@@ -7,6 +7,10 @@ export const JUP_BASE = "https://api.jup.ag/swap/v2";
 export const SOL_MINT = "So11111111111111111111111111111111111111112";
 export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
+export const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+/** Mints we treat as money: swapping out of these into a token is a buy. */
+const QUOTE_MINTS = new Set([SOL_MINT, USDC_MINT, USDT_MINT]);
+
 export type Side = "buy" | "sell";
 export type Verdict = "pass" | "caution" | "blocked";
 
@@ -26,6 +30,10 @@ export type SwapDeps = {
   now: () => number;
   /** Check-card verdict for a building, or null if unknown. Buys of "blocked" buildings are refused. */
   verdict?: (buildingId: string) => Promise<Verdict | null>;
+  /** The city building for a token (its deepest pool), or null if the token is not in the city. */
+  buildingForMint?: (mint: string) => Promise<{ id: string; token_mint: string } | null>;
+  /** The token a building stands for, to stop a buy of one token passing another building's check. */
+  mintOfBuilding?: (buildingId: string) => Promise<string | null>;
   /** Mainnet signature status, if a mainnet RPC is configured; used to measure finality. */
   status?: (signature: string) => Promise<"processed" | "confirmed" | "finalized" | "failed" | null>;
   sleep?: (ms: number) => Promise<void>;
@@ -72,8 +80,20 @@ export function createSwap(deps: SwapDeps) {
       }
 
       // The gated buy: our rules, enforced server-side too, not only in the app.
-      if (input.side === "buy" && input.building_id && deps.verdict) {
-        const v = await deps.verdict(input.building_id);
+      // A buy is decided by the mints (SOL/USDC/USDT in, any other token out), never by `side`,
+      // so leaving out `side` or `building_id` cannot skip the check. It fails closed: no live
+      // verdict, no buy. Sells and swaps into SOL/USDC are never blocked: the exit always works.
+      if (QUOTE_MINTS.has(inputMint) && !QUOTE_MINTS.has(outputMint)) {
+        if (!deps.verdict) throw new SwapError(503, "Buying is off until the check card is live.", "no_check");
+        let buildingId = input.building_id ?? null;
+        if (buildingId && deps.mintOfBuilding) {
+          const m = await deps.mintOfBuilding(buildingId).catch(() => null);
+          if (m !== outputMint) buildingId = null; // the id given is for another token: find the token's own
+        }
+        if (!buildingId && deps.buildingForMint) buildingId = (await deps.buildingForMint(outputMint).catch(() => null))?.id ?? null;
+        if (!buildingId) throw new SwapError(403, "Buying is only for buildings in the city.", "not_in_city");
+        const v = await deps.verdict(buildingId).catch(() => null);
+        if (v == null) throw new SwapError(503, "This building could not be checked right now, so buying is off. Try again shortly.", "unchecked");
         if (v === "blocked") throw new SwapError(403, "This building is Fragile under Long Tail City's rules. Buying is off.", "blocked");
       }
 

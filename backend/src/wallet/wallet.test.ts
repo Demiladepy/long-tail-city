@@ -196,12 +196,45 @@ await test("swap: a buy of a Fragile (blocked) building is refused server-side; 
   const { f, calls } = fakeFetch({ "/order": () => ({ body: { transaction: "AQID", requestId: "r" } }) });
   const swap = createSwap({ fetch: f, now: () => 0, verdict: async () => "blocked" });
   await assert.rejects(
-    swap.order({ wallet: WALLET, inputMint: SOL_MINT, outputMint: USDC_MINT, amount: 1, side: "buy", building_id: POOL }),
+    swap.order({ wallet: WALLET, inputMint: SOL_MINT, outputMint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", amount: 1, side: "buy", building_id: POOL }),
     (e: SwapError) => e.status === 403,
   );
   assert.equal(calls.length, 0);
-  await swap.order({ wallet: WALLET, inputMint: USDC_MINT, outputMint: SOL_MINT, amount: 1, side: "sell", building_id: POOL });
+  await swap.order({ wallet: WALLET, inputMint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", outputMint: SOL_MINT, amount: 1, side: "sell", building_id: POOL });
   assert.equal(calls.length, 1);
+});
+
+await test("swap: buy gate is decided by the mints and fails closed (PR #8 review)", async () => {
+  const TOKEN = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+  const OTHER = "8J69rbLTzWWgUJziFY8jeu5tDwEPBwUz4pKBMr5rpump";
+  const { f, calls } = fakeFetch({ "/order": () => ({ body: { transaction: "AQID", requestId: "r" } }) });
+  const verdicts: Record<string, "pass" | "caution" | "blocked" | null> = { "solana:GOOD": "pass", "solana:BAD": "blocked", "solana:UNK": null };
+  const mints: Record<string, string> = { "solana:GOOD": OTHER, "solana:BAD": TOKEN, "solana:UNK": OTHER };
+  const swap = createSwap({
+    fetch: f,
+    now: () => 0,
+    verdict: async (id) => verdicts[id] ?? null,
+    mintOfBuilding: async (id) => mints[id] ?? null,
+    buildingForMint: async (m) => (m === TOKEN ? { id: "solana:BAD", token_mint: TOKEN } : null),
+  });
+  const status = (p: Promise<unknown>) => p.then(() => 200, (e: SwapError) => e.status);
+  // No side, no building id: still a buy of TOKEN, found and blocked.
+  assert.equal(await status(swap.order({ wallet: WALLET, inputMint: SOL_MINT, outputMint: TOKEN, amount: 1 })), 403);
+  // A Sturdy building's id cannot carry a buy of a different (Fragile) token.
+  assert.equal(await status(swap.order({ wallet: WALLET, inputMint: USDC_MINT, outputMint: TOKEN, amount: 1, side: "buy", building_id: "solana:GOOD" })), 403);
+  // A token not in the city cannot be bought.
+  assert.equal(await status(swap.order({ wallet: WALLET, inputMint: SOL_MINT, outputMint: "So11111111111111111111111111111111111111113", amount: 1 })), 403);
+  // Unknown verdict: no buy.
+  assert.equal(await status(swap.order({ wallet: WALLET, inputMint: SOL_MINT, outputMint: OTHER, amount: 1, building_id: "solana:UNK" })), 503);
+  assert.equal(calls.length, 0);
+  // Passing building, its own token: allowed. Sells of the Fragile token: always allowed.
+  assert.equal(await status(swap.order({ wallet: WALLET, inputMint: SOL_MINT, outputMint: OTHER, amount: 1, building_id: "solana:GOOD" })), 200);
+  assert.equal(await status(swap.order({ wallet: WALLET, inputMint: TOKEN, outputMint: USDC_MINT, amount: 1 })), 200);
+  assert.equal(await status(swap.order({ wallet: WALLET, inputMint: TOKEN, outputMint: SOL_MINT, amount: 1, side: "sell" })), 200);
+  // No check wired at all: buys are off, sells still work.
+  const bare = createSwap({ fetch: f, now: () => 0 });
+  assert.equal(await status(bare.order({ wallet: WALLET, inputMint: SOL_MINT, outputMint: TOKEN, amount: 1 })), 503);
+  assert.equal(await status(bare.order({ wallet: WALLET, inputMint: TOKEN, outputMint: SOL_MINT, amount: 1 })), 200);
 });
 
 await test("swap: bad inputs never reach Jupiter", async () => {

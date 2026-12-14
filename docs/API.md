@@ -24,7 +24,7 @@ Deployed: `https://long-tail-city-api.fly.dev` (Fly, one always-on machine in Lo
 | DELETE | `/v1/watch` | built (Seat C) | `watch.json` |
 | GET | `/v1/watch/:device_id` | built (Seat C) | `watch.json` |
 | POST | `/v1/push/register` | built (Seat C) | `watch.json` |
-| GET | `/v1/tombstones?since=` | not built | `tombstones.json` |
+| GET | `/v1/tombstones?since=` | built (default last 24 h; mock without a key) | `tombstones.json` |
 | POST | `/v1/swap/order`, `/v1/swap/execute` | built (Seat C) | n/a |
 | POST | `/v1/flag/tx`, `/v1/flag/submit` | built (Seat C) | n/a |
 | POST | `/v1/push/mute`, `/v1/push/test`, `/v1/exit/timing` | built (Seat C) | n/a |

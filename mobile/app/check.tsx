@@ -116,8 +116,9 @@ export default function CheckScreen() {
             <Card>
               <BuildingActions
                 building={{ id: c.building_id, symbol: c.symbol, status: (status as never) ?? 'alive' }}
-                verdict={c.verdict}
+                verdict={c.source === 'mock' ? undefined : c.verdict}
                 verdictReason={c.reasons[0]}
+                mock={c.source === 'mock'}
               />
             </Card>
 

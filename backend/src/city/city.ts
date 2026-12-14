@@ -353,6 +353,10 @@ export function createCity(deps: CityDeps, cfg: Partial<CityConfig> = {}) {
     refreshStocks,
     refreshLive,
     snapshot,
+    /** Tombstones that fell after `sinceMs`, newest first (for GET /v1/tombstones and the obituary card). */
+    tombstonesSince(sinceMs: number, limit = 500) {
+      return tombstones.filter((t) => Date.parse(t.collapsed_at) > sinceMs).slice(0, limit);
+    },
     stats: () => ({
       pools: pools.size,
       by_district: [...pools.values()].reduce<Record<string, number>>((m, p) => ((m[p.district] = (m[p.district] ?? 0) + 1), m), {}),

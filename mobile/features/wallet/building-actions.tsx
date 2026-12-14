@@ -17,11 +17,14 @@ export function BuildingActions({
   building,
   verdict: verdictProp,
   verdictReason: reasonProp,
+  mock: mockProp,
 }: {
   building: Pick<Building, 'id' | 'symbol' | 'status'>
   /** From GET /v1/building/:id/check. Unknown until the card loads: buy stays off until then. */
   verdict?: Verdict
   verdictReason?: string
+  /** True when the card is mock data: no real verdict, so no buy. */
+  mock?: boolean
 }) {
   const { colors } = useTheme()
   // The check card's verdict, unless the card already passed it in.
@@ -32,10 +35,12 @@ export function BuildingActions({
     queryFn: async () => {
       const res = await fetch(`${API_URL}/v1/building/${encodeURIComponent(building.id)}/check`)
       if (!res.ok) throw new Error(`Check failed (${res.status})`)
-      return (await res.json()) as { verdict?: Verdict; reasons?: string[] }
+      return (await res.json()) as { verdict?: Verdict; reasons?: string[]; source?: 'live' | 'mock' }
     },
   })
-  const verdict = verdictProp ?? check.data?.verdict
+  // A mock card's "pass" is not a verdict: Buy stays off until the data is live.
+  const mock = mockProp ?? (!API_URL || check.data?.source === 'mock')
+  const verdict = mock ? undefined : (verdictProp ?? check.data?.verdict)
   const verdictReason = reasonProp ?? check.data?.reasons?.[0]
   const collapsed = building.status === 'collapsed'
   const canBuy = !collapsed && verdict != null && verdict !== 'blocked'
@@ -45,7 +50,15 @@ export function BuildingActions({
       {!collapsed && <WatchButton buildingId={building.id} symbol={building.symbol} />}
       <View style={styles.row}>
         <WalletButton
-          label={verdict === 'blocked' || collapsed ? 'Fragile · no buy' : verdict ? 'Buy' : 'Buy (checking…)'}
+          label={
+            verdict === 'blocked' || collapsed
+              ? 'Fragile · no buy'
+              : mock
+                ? 'Buy (needs live data)'
+                : verdict
+                  ? 'Buy'
+                  : 'Buy (checking…)'
+          }
           tone="quiet"
           disabled={!canBuy}
           style={styles.flex}
