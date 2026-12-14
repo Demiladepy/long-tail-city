@@ -4,7 +4,8 @@ import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, View } from 'reac
 import { router } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AttributionPlaque } from '@/components/attribution-plaque'
-import { BuildingActions } from '@/features/wallet/building-actions'
+import { WalletButton } from '@/features/wallet/wallet-ui'
+import { buildingFact } from './building-state'
 import { useTheme } from '@/theme/theme-provider'
 import { UiText } from '@/theme/ui-text'
 import { lastHourCounts } from './city-events'
@@ -106,8 +107,26 @@ export function CityScreen() {
       </View>
 
       <View style={[styles.footer, { borderColor: colors.border }]}>
-        {/* Seat C: wallet actions for the tapped building. Moves into the check card when it lands. */}
-        {selectedId && city?.buildings[selectedId] && <BuildingActions building={city.buildings[selectedId]} />}
+        {/* The tapped building: one plain fact, then its check card (verdict, life expectancy, Watch / Buy / Sell). */}
+        {selectedId && city?.buildings[selectedId] && (
+          <View style={styles.selected}>
+            <View style={styles.selectedText}>
+              <UiText variant="titleM" numberOfLines={1}>{`$${city.buildings[selectedId].symbol}`}</UiText>
+              <UiText variant="bodySmall" color={colors.textSecondary} numberOfLines={1}>
+                {buildingFact(city.buildings[selectedId], city)}
+              </UiText>
+            </View>
+            <WalletButton
+              label="Check card"
+              onPress={() =>
+                router.push({
+                  pathname: '/check',
+                  params: { building_id: selectedId, status: city.buildings[selectedId].status },
+                })
+              }
+            />
+          </View>
+        )}
         <View style={styles.footerRow}>
           <UiText variant="numberM">Last hour</UiText>
           {counts ? (
@@ -137,6 +156,8 @@ export function CityScreen() {
 }
 
 const styles = StyleSheet.create({
+  selected: { alignItems: 'center', flexDirection: 'row', gap: 12 },
+  selectedText: { flex: 1 },
   screen: { flex: 1 },
   header: {
     alignItems: 'center',
