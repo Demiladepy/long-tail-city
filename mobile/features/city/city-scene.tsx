@@ -26,7 +26,8 @@ import { UiText } from '@/theme/ui-text'
 import { buildingFact, lightLevel, visualState } from './building-state'
 import { formatLifespan, formatUsd } from './city-format'
 import { DistrictLayout, drawOrder, hitTest, layoutBuildings, layoutGraveyard, roofPoint } from './city-layout'
-import { paintCity } from './city-painter'
+import { paintBuilding, paintCity } from './city-painter'
+import { animatingIds, anyAnimating, buildingMotion, isBuried } from './city-motion'
 import { CityState, DistrictId } from './city-types'
 import { isUsMarketOpen } from './market-hours'
 import {
@@ -79,24 +80,70 @@ function useFrame<T>(value: T, intervalMs: number, resetKey: string): T {
   return throttled && frame.key === resetKey ? frame.value : value
 }
 
+// Runs a ~30 fps clock only while an event animation is playing; otherwise still.
+function useAnimationClock(city: CityState, disabled: boolean) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (disabled || !anyAnimating(city, Date.now())) return
+    let raf = 0
+    let last = 0
+    const loop = (t: number) => {
+      const n = Date.now()
+      const going = anyAnimating(city, n)
+      if (!going || t - last > 32) {
+        last = t
+        setNow(n)
+      }
+      if (going) raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [city, disabled])
+  return now
+}
+
 export function CityScene(props: CitySceneProps) {
+  const reduceMotion = useReducedMotion()
+  const animNow = Math.max(props.nowMs, useAnimationClock(props.city, reduceMotion))
   const districtSize = props.city.order.reduce(
     (n, id) => (props.city.buildings[id]?.district === props.district ? n + 1 : n),
     0,
   )
+  // A change in which buildings are moving re-records the still picture straight away,
+  // even in a big (throttled) district, so a moving building is never drawn twice.
+  const animKey = reduceMotion ? '' : animatingIds(props.city, animNow).join(',')
   const live = useMemo(() => ({ city: props.city, nowMs: props.nowMs }), [props.city, props.nowMs])
-  const frame = useFrame(live, districtSize > BIG_DISTRICT ? BIG_DISTRICT_FRAME_MS : 0, props.district)
-  return <CitySceneFrame {...props} city={frame.city} nowMs={frame.nowMs} />
+  const frame = useFrame(live, districtSize > BIG_DISTRICT ? BIG_DISTRICT_FRAME_MS : 0, `${props.district}|${animKey}`)
+  return <CitySceneFrame {...props} city={frame.city} nowMs={frame.nowMs} animNow={animNow} animKey={animKey} />
 }
 
-function CitySceneFrame({ city, district, nowMs, width, height, selectedId, onSelect }: CitySceneProps) {
+function CitySceneFrame({
+  city,
+  district,
+  nowMs,
+  width,
+  height,
+  selectedId,
+  onSelect,
+  animNow,
+  animKey,
+}: CitySceneProps & { animNow: number; animKey: string }) {
   const { colors } = useTheme()
   const reduceMotion = useReducedMotion()
 
+  // Fallen buildings stay in place while they fall and lie as rubble, then only the tombstone remains.
+  const fallingKey = Object.keys(city.falling)
+    .filter((id) => city.falling[id].district === district && !isBuried(id, city, Math.max(nowMs, animNow)))
+    .join(',')
   const buildings = useMemo(
-    () => city.order.map((id) => city.buildings[id]).filter((b) => b && b.district === district),
-    [city.order, city.buildings, district],
+    () => [
+      ...city.order.map((id) => city.buildings[id]).filter((b) => b && b.district === district),
+      ...(fallingKey ? fallingKey.split(',').map((id) => city.falling[id]) : []),
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [city.order, city.buildings, district, fallingKey],
   )
+  const get = (id: string) => city.buildings[id] ?? city.falling[id]
 
   const layout = useMemo(
     () =>
@@ -110,8 +157,11 @@ function CitySceneFrame({ city, district, nowMs, width, height, selectedId, onSe
   // on top, so moving the city never re-records it.
   const picture = useMemo(() => {
     const stockMarketOpen = isUsMarketOpen(new Date(nowMs))
-    const painted = drawOrder(layout.buildings).map((placed) => {
-      const building = city.buildings[placed.id]
+    const moving = new Set(animKey ? animKey.split(',') : [])
+    const painted = drawOrder(layout.buildings)
+      .filter((placed) => !moving.has(placed.id))
+      .map((placed) => {
+      const building = get(placed.id)
       return {
         placed,
         state: visualState(building, city, nowMs),
@@ -126,7 +176,49 @@ function CitySceneFrame({ city, district, nowMs, width, height, selectedId, onSe
       (canvas) => paintCity(canvas, { layout, buildings: painted, tombstones, focusColor: colors.focus }),
       { width: layout.width, height: layout.height },
     )
-  }, [layout, city, nowMs, selectedId, colors.focus])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout, city, nowMs, selectedId, colors.focus, animKey])
+
+  // Moving buildings, plus anything drawn in front of them, on top, at animation pace.
+  const overlay = useMemo(() => {
+    if (!animKey) return null
+    const moving = new Set(animKey.split(','))
+    const ordered = drawOrder(layout.buildings)
+    const boxes = (p: (typeof ordered)[number]) => ({ l: p.x - p.w - 8, r: p.x + p.d + 8, t: p.y - p.h - 40, b: p.y + 8 })
+    const movingBoxes = ordered.filter((p) => moving.has(p.id)).map(boxes)
+    if (movingBoxes.length === 0) return null
+    let seen = false
+    const items = ordered.filter((p) => {
+      if (moving.has(p.id)) return (seen = true)
+      if (!seen) return false
+      const bb = boxes(p)
+      return movingBoxes.some((m) => bb.l < m.r && bb.r > m.l && bb.t < m.b && bb.b > m.t)
+    })
+    const stockMarketOpen = isUsMarketOpen(new Date(animNow))
+    return createPicture(
+      (canvas) => {
+        for (const placed of items) {
+          const building = get(placed.id)
+          if (!building) continue
+          paintBuilding(
+            canvas,
+            {
+              placed,
+              state: visualState(building, city, animNow),
+              light: lightLevel(building, city, animNow),
+              district: building.district,
+              stockMarketOpen,
+              selected: placed.id === selectedId,
+              motion: buildingMotion(placed.id, city, animNow, reduceMotion),
+            },
+            colors.focus,
+          )
+        }
+      },
+      { width: layout.width, height: layout.height },
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [animKey, animNow, layout, city, selectedId, colors.focus, reduceMotion])
 
   // --- Zoom and pan state (UI thread) ---
   const viewport = useMemo<Viewport>(
@@ -282,6 +374,7 @@ function CitySceneFrame({ city, district, nowMs, width, height, selectedId, onSe
           <Canvas style={{ width, height }}>
             <Group transform={transform}>
               <Picture picture={picture} />
+              {overlay ? <Picture picture={overlay} /> : null}
             </Group>
           </Canvas>
         </View>

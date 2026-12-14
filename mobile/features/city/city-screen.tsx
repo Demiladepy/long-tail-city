@@ -1,5 +1,5 @@
 import { radius } from '@theme'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -9,7 +9,13 @@ import { buildingFact } from './building-state'
 import { useTheme } from '@/theme/theme-provider'
 import { UiText } from '@/theme/ui-text'
 import { lastHourCounts } from './city-events'
+import { playHaptic } from '@/theme/haptics'
+import { useBlock } from '@/features/wallet/use-block'
+import { useWallet } from '@/features/wallet/use-wallet'
+import { useWatched } from '@/features/wallet/use-watch'
 import { useCity } from './city-data'
+import { blockHaptics } from './city-motion'
+import { CityState } from './city-types'
 import { formatAgo } from './city-format'
 import { CityScene } from './city-scene'
 import { DistrictId } from './city-types'
@@ -23,9 +29,32 @@ function useNow(intervalMs: number) {
   return now
 }
 
+// Haptics only for your own block (held or watched buildings): crack and collapse buzz
+// REJECT, graduation CONFIRM. The rest of the city stays silent (haptics map).
+function useBlockHaptics(city: CityState | null) {
+  const wallet = useWallet()
+  const block = useBlock(wallet?.account?.address ?? null)
+  const watched = useWatched()
+  const ids = useMemo(() => {
+    const set = new Set<string>(watched.data ?? [])
+    if (block.data && !block.data.demo) {
+      for (const h of block.data.holdings ?? []) if (h.building_id) set.add(h.building_id)
+      for (const w of block.data.watched) set.add(w.building_id)
+    }
+    return set
+  }, [block.data, watched.data])
+  const prev = useRef<CityState | null>(null)
+  useEffect(() => {
+    if (!city) return
+    for (const event of blockHaptics(prev.current, city, ids, Date.now())) playHaptic(event)
+    prev.current = city
+  }, [city, ids])
+}
+
 export function CityScreen() {
   const { colors } = useTheme()
   const { city, source, error } = useCity()
+  useBlockHaptics(city)
   const now = useNow(1000)
   const [district, setDistrict] = useState<DistrictId>('downtown')
   const [selectedId, setSelectedId] = useState<string | null>(null)

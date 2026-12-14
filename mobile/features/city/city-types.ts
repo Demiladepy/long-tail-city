@@ -95,4 +95,6 @@ export interface CityState {
   // Ids that rose (new pools) and collapsed, with their event time, for the "last hour" line.
   rose: Record<string, string>
   fell: Record<string, string>
+  // A collapsed building as it stood, kept only while it falls and lies as rubble on screen.
+  falling: Record<string, Building>
 }

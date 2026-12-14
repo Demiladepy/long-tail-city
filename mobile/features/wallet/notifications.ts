@@ -125,6 +125,8 @@ async function handle(response: Notifications.NotificationResponse) {
 /** Mount once at the root. Handles taps while running and the tap that launched the app. */
 export function useAlertRouting() {
   useEffect(() => {
+    // Alerts are an Android feature; the web preview has no notification module.
+    if (Platform.OS === 'web') return
     void setupNotifications().catch(() => {})
     const seen = new Set<string>()
     const once = (r: Notifications.NotificationResponse) => {
