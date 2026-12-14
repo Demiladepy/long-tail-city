@@ -1,3 +1,4 @@
+import type { LifeExpectancy } from "./survival.js";
 // GET /v1/building/:id/check: the building's check card, from real data.
 //   Pool facts        /onchain/networks/solana/pools/{pool}?include=base_token,quote_token
 //   Token facts       /onchain/networks/solana/tokens/{mint}/info  (mint/freeze authority, holder spread)
@@ -37,7 +38,7 @@ export type CheckCard = {
   verdict: Verdict;
   label: "Sturdy" | "Watch" | "Fragile";
   reasons: string[];
-  life_expectancy: null; // filled by the survival store (Destiny, phase 1)
+  life_expectancy: LifeExpectancy | null; // from the survival store; null until there's enough data
   disclaimer: string;
   attribution: string;
   source: "live";
@@ -103,6 +104,8 @@ export type CheckDeps = {
   now: () => number;
   overBudget?: () => boolean;
   log?: (m: string) => void;
+  /** Life expectancy from our survival store, or null when there isn't enough data. */
+  life?: (buildingId: string) => LifeExpectancy | null;
 };
 
 export class CheckError extends Error {
@@ -218,7 +221,7 @@ export function createCheck(deps: CheckDeps) {
       verdict,
       label: LABEL[verdict],
       reasons,
-      life_expectancy: null,
+      life_expectancy: deps.life?.(buildingId) ?? null,
       disclaimer: DISCLAIMER,
       attribution: ATTRIBUTION,
       source: "live",

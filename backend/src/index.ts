@@ -9,6 +9,10 @@ import { relayDetector, relayStats, startRelay } from "./relay.js";
 import { createCity, type Tombstone } from "./city/city.js";
 import { createStreamHub } from "./city/stream.js";
 import { CheckError, createCheck } from "./city/check.js";
+import { createSurvival } from "./city/survival.js";
+import { buildObituary, dayBefore, obituaryPng } from "./city/obituary.js";
+import { poolToSample } from "./adapter.js";
+import { readdir } from "node:fs/promises";
 import { address, createSolanaRpc } from "@solana/kit";
 import type { Detection } from "./detector.js";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -59,6 +63,28 @@ const snapshot = async () => {
   return cached.value as ReturnType<typeof city.snapshot>;
 };
 app.get("/v1/city/snapshot", async () => snapshot());
+// Daily obituary: yesterday's (UTC) gravestones, as facts and a 1200x675 PNG for X.
+let obitCache: { key: string; png: Buffer } | null = null;
+async function todaysObituary() {
+  if (!hasKey) {
+    const m = (await mock("tombstones.json")) as { tombstones: Tombstone[] };
+    const at = Date.parse(m.tombstones[0]?.collapsed_at ?? new Date().toISOString()) + 86_400_000;
+    return buildObituary(m.tombstones, at, "mock");
+  }
+  const { start } = dayBefore(Date.now());
+  return buildObituary(city.tombstonesSince(start - 1, 5000), Date.now(), "live");
+}
+app.get("/v1/obituary/today", async () => {
+  const o = await todaysObituary();
+  return { ...o, image_url: "/v1/obituary/today.png" };
+});
+app.get("/v1/obituary/today.png", async (_req, reply) => {
+  const o = await todaysObituary();
+  const key = `${o.source}:${o.date}:${o.count}:${o.total_peak_liquidity_usd}`;
+  if (obitCache?.key !== key) obitCache = { key, png: obituaryPng(o) };
+  return reply.header("content-type", "image/png").header("cache-control", "public, max-age=600").send(obitCache.png);
+});
+
 // Graveyard since a time (default: the last 24 h). Real collapses only; mock without a key.
 app.get("/v1/tombstones", async (req, reply) => {
   const raw = (req.query as { since?: string }).since;
@@ -75,7 +101,32 @@ app.get("/v1/tombstones", async (req, reply) => {
 });
 // The check card. Without a CoinGecko key: the contract mock, marked as mock.
 const mainnet = createSolanaRpc(process.env.MAINNET_RPC_URL || "https://api.mainnet-beta.solana.com");
+// Survival store: births and deaths we record ourselves -> life expectancy (plan §6).
+const DATA_DIR = path.resolve(process.cwd(), "data");
+const SURVIVAL_FILE = path.join(DATA_DIR, "survival.json");
+const survival = createSurvival({
+  now: () => Date.now(),
+  load: async () => JSON.parse(await readFile(SURVIVAL_FILE, "utf8")),
+  save: async (d) => {
+    await mkdir(DATA_DIR, { recursive: true });
+    await writeFile(SURVIVAL_FILE + ".tmp", JSON.stringify(d));
+    await (await import("node:fs/promises")).rename(SURVIVAL_FILE + ".tmp", SURVIVAL_FILE);
+  },
+  log: (m) => app.log.warn(m),
+});
+await survival.load();
+if (survival.stats().pools === 0) {
+  // First start: seed from any recorder files in data/ (e.g. events captured before deploy).
+  const files = (await readdir(DATA_DIR).catch(() => [] as string[])).filter((f) => /^events-.*\.jsonl$/.test(f)).sort();
+  for (const f of files) {
+    for (const line of (await readFile(path.join(DATA_DIR, f), "utf8")).split("\n")) if (line) survival.ingestRecorded(line);
+  }
+  if (files.length) app.log.info(`survival: seeded from ${files.length} recorder file(s): ${JSON.stringify(survival.stats())}`);
+}
+setInterval(() => void survival.flush(), 60_000);
+
 const check = createCheck({
+  life: (id) => survival.estimate(id),
   cg,
   now: () => Date.now(),
   overBudget: () => creditStats().callsThisHour >= Number(process.env.HOURLY_CALL_BUDGET ?? 1500),
@@ -133,10 +184,22 @@ if (process.env.RELAY_ENABLED === "true") {
   void startRelay({
     onDetection: (d) => {
       alert(d);
-      const tombstone = city.onDetection(d as Detection);
+      const det = d as Detection;
+      if (det.type === "collapse") {
+        survival.death(det.building_id, Date.parse(det.tombstone?.collapsed_at ?? det.ts), det.tombstone?.lived_seconds ?? null);
+      }
+      const tombstone = city.onDetection(det);
       stream.onDetection(d as Detection, tombstone);
     },
-    onPool: (p) => city.onPool(p),
+    onPool: (p) => {
+      city.onPool(p);
+      // A birth only if the pool really is new (created in the last day).
+      const sample = poolToSample(p, Date.now());
+      const born = Date.parse(String(p.attributes?.pool_created_at ?? ""));
+      if (sample && Number.isFinite(born) && Date.now() - born < 24 * 3_600_000) {
+        survival.birth(`solana:${sample.poolId}`, born, sample.reserveUsd ?? null);
+      }
+    },
   });
 }
 // Downtown, the Stock District and live numbers. Off with CITY_ENABLED=false, and without a key.

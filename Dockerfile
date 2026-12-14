@@ -15,6 +15,7 @@ WORKDIR /app/backend
 COPY --from=build /app/backend/node_modules ./node_modules
 COPY --from=build /app/backend/dist ./dist
 COPY backend/package.json ./
+COPY backend/assets ./assets
 COPY docs/mocks /app/docs/mocks
 RUN mkdir -p data
 EXPOSE 3000

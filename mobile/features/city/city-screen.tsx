@@ -15,6 +15,7 @@ import { useWallet } from '@/features/wallet/use-wallet'
 import { useWatched } from '@/features/wallet/use-watch'
 import { useCity } from './city-data'
 import { blockHaptics } from './city-motion'
+import { focusHandled, subscribeFocus } from './focus'
 import { CityState } from './city-types'
 import { formatAgo } from './city-format'
 import { CityScene } from './city-scene'
@@ -53,11 +54,26 @@ function useBlockHaptics(city: CityState | null) {
 
 export function CityScreen() {
   const { colors } = useTheme()
-  const { city, source, error } = useCity()
+  const { city, source, error, streaming } = useCity()
   useBlockHaptics(city)
   const now = useNow(1000)
   const [district, setDistrict] = useState<DistrictId>('downtown')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null)
+  const [focusWanted, setFocusWanted] = useState<string | null>(null)
+
+  // An alert tap: switch to the building's district, select it and fly there.
+  useEffect(() => subscribeFocus(setFocusWanted), [])
+  useEffect(() => {
+    if (!focusWanted || !city) return
+    const b = city.buildings[focusWanted] ?? city.falling[focusWanted]
+    if (!b) return
+    setDistrict(b.district)
+    setSelectedId(b.id)
+    setFocus((f) => ({ id: b.id, nonce: (f?.nonce ?? 0) + 1 }))
+    focusHandled(focusWanted)
+    setFocusWanted(null)
+  }, [focusWanted, city])
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
 
   const onLayout = (e: LayoutChangeEvent) => {
@@ -125,17 +141,34 @@ export function CityScreen() {
             height={size.height}
             selectedId={selectedId}
             onSelect={setSelectedId}
+            focus={focus}
           />
         ) : (
           <View style={styles.centre}>
             <UiText variant="bodySmall" color={colors.textSecondary}>
-              {error ? `Could not reach the city. ${error.message}` : 'Loading the city…'}
+              {error
+                ? `Could not reach the city. Check your connection; it retries on its own. (${error.message})`
+                : 'Loading the city…'}
             </UiText>
           </View>
         )}
       </View>
 
       <View style={[styles.footer, { borderColor: colors.border }]}>
+        {/* In the graveyard: yesterday's obituary card. */}
+        {district === 'graveyard' && (
+          <View style={styles.selected}>
+            <View style={styles.selectedText}>
+              <UiText variant="titleM" numberOfLines={1}>
+                Yesterday&apos;s obituary
+              </UiText>
+              <UiText variant="bodySmall" color={colors.textSecondary} numberOfLines={1}>
+                Who fell, how long they lived, their peak
+              </UiText>
+            </View>
+            <WalletButton label="Read" onPress={() => router.push('/obituary')} />
+          </View>
+        )}
         {/* The tapped building: one plain fact, then its check card (verdict, life expectancy, Watch / Buy / Sell). */}
         {selectedId && city?.buildings[selectedId] && (
           <View style={styles.selected}>
@@ -173,9 +206,11 @@ export function CityScreen() {
               ? 'Demo data · contract mocks'
               : source === 'server-mock'
                 ? 'Mock data · the server has no CoinGecko key yet'
-              : city
-                ? `Live · updated ${formatAgo(now - Date.parse(city.generatedAt))}`
-                : 'Live · connecting'}
+                : city && error
+                  ? `Offline · showing the city from ${formatAgo(now - Date.parse(city.generatedAt))}. Reconnecting…`
+                  : city
+                    ? `Live${streaming ? '' : ' · reconnecting'} · updated ${formatAgo(now - Date.parse(city.generatedAt))}`
+                    : 'Live · connecting'}
           </UiText>
           <AttributionPlaque />
         </View>

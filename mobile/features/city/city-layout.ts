@@ -169,3 +169,122 @@ export function drawOrder(buildings: PlacedBuilding[]) {
 export function roofPoint(b: PlacedBuilding) {
   return { x: b.x + (b.d - b.w) / 2, y: b.y - b.h - (b.w + b.d) / 4 }
 }
+
+// --- Stable layout -------------------------------------------------------
+// A rise or a fall must never move the neighbours. Each building keeps the spot
+// it was given; a new one takes the gap a fallen building left (if it fits) or
+// goes on the end of the shortest row. The district is laid out afresh only on
+// a district switch, a resize, or once it has grown by a third.
+
+interface Anchor {
+  x: number
+  y: number
+  row: number
+  left: number // footprint edges when placed
+  right: number
+}
+
+export interface StableLayoutState {
+  key: string
+  viewWidth: number
+  viewHeight: number
+  maxHeight: number
+  baseCount: number
+  added: number
+  anchors: Map<string, Anchor>
+  rowRight: number[]
+  rowGround: number[]
+  width: number
+  height: number
+}
+
+function maxHeightFor(n: number, viewHeight: number) {
+  const groundBack = Math.round(viewHeight * 0.66)
+  const rowsTotal = rowCount(n)
+  const spacing = rowsTotal <= 2 ? Math.round(viewHeight * 0.24) : ROW_SPACING
+  return Math.max(60, rowsTotal <= 2 ? groundBack - ROOF_ROOM : Math.min(groundBack - ROOF_ROOM, spacing * 2.6))
+}
+
+function freshState(key: string, buildings: Building[], viewWidth: number, viewHeight: number) {
+  const layout = layoutBuildings(buildings, viewWidth, viewHeight)
+  const grounds = [...new Set(layout.buildings.map((b) => b.y))].sort((a, b) => a - b)
+  const rowGround = grounds.length ? grounds : [Math.round(viewHeight * 0.66)]
+  const rowRight = rowGround.map(() => SIDE_MARGIN)
+  const anchors = new Map<string, Anchor>()
+  for (const p of layout.buildings) {
+    const row = rowGround.indexOf(p.y)
+    anchors.set(p.id, { x: p.x, y: p.y, row, left: p.x - p.w, right: p.x + p.d })
+    rowRight[row] = Math.max(rowRight[row], p.x + p.d + GAP)
+  }
+  const state: StableLayoutState = {
+    key,
+    viewWidth,
+    viewHeight,
+    maxHeight: maxHeightFor(buildings.length, viewHeight),
+    baseCount: buildings.length,
+    added: 0,
+    anchors,
+    rowRight,
+    rowGround,
+    width: layout.width,
+    height: layout.height,
+  }
+  return { layout, state }
+}
+
+export function stableLayoutBuildings(
+  prev: StableLayoutState | null,
+  key: string,
+  buildings: Building[],
+  viewWidth: number,
+  viewHeight: number,
+): { layout: DistrictLayout; state: StableLayoutState } {
+  if (!prev || prev.key !== key || prev.viewWidth !== viewWidth || prev.viewHeight !== viewHeight) {
+    return freshState(key, buildings, viewWidth, viewHeight)
+  }
+  const present = new Set(buildings.map((b) => b.id))
+  const newcomers = buildings.filter((b) => !prev.anchors.has(b.id))
+  if (prev.added + newcomers.length > Math.max(4, Math.ceil(prev.baseCount / 3))) {
+    return freshState(key, buildings, viewWidth, viewHeight)
+  }
+
+  const anchors = new Map(prev.anchors)
+  const rowRight = [...prev.rowRight]
+  // Gaps left by buildings that are gone, front rows first (newcomers are small).
+  const gaps = [...anchors.entries()]
+    .filter(([id]) => !present.has(id))
+    .sort((a, b) => b[1].y - a[1].y || a[1].x - b[1].x)
+  let width = prev.width
+
+  // Smallest first, in a stable order.
+  for (const b of [...newcomers].sort((a, c) => a.mcap_usd - c.mcap_usd || a.id.localeCompare(c.id))) {
+    const size = buildingSize(b, prev.maxHeight)
+    const span = size.w + size.d
+    const gapIdx = gaps.findIndex(([, g]) => g.right - g.left + GAP >= span)
+    if (gapIdx >= 0) {
+      const [oldId, g] = gaps.splice(gapIdx, 1)[0]
+      anchors.delete(oldId)
+      // Inside the old footprint, centred.
+      const left = g.left + Math.max(0, (g.right - g.left - span) / 2)
+      anchors.set(b.id, { x: left + size.w, y: g.y, row: g.row, left, right: left + span })
+      continue
+    }
+    // The shortest row, front rows winning ties.
+    let row = 0
+    for (let r = 1; r < rowRight.length; r++) if (rowRight[r] <= rowRight[row]) row = r
+    const x = rowRight[row] + size.w
+    rowRight[row] = x + size.d + GAP
+    anchors.set(b.id, { x, y: prev.rowGround[row], row, left: x - size.w, right: x + size.d })
+    width = Math.max(width, rowRight[row] + SIDE_MARGIN)
+  }
+
+  const placed: PlacedBuilding[] = buildings.map((b) => {
+    const a = anchors.get(b.id)!
+    return { id: b.id, x: a.x, y: a.y, ...buildingSize(b, prev.maxHeight) }
+  })
+  const state: StableLayoutState = { ...prev, anchors, rowRight, width, added: prev.added + newcomers.length }
+  return {
+    layout: { width, height: prev.height, buildings: placed, tombstones: [], hill: null },
+    state,
+  }
+}

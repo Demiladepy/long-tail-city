@@ -16,6 +16,8 @@ export interface PaintedBuilding {
   district: string
   stockMarketOpen: boolean
   selected: boolean
+  /** Share of the bonding curve filled, 0 to 100, for scaffolding on a launchpad. */
+  bondingPct?: number | null
   /** Where the building is in an event animation; absent or all null when still. */
   motion?: BuildingMotion
 }
@@ -116,7 +118,7 @@ function paintBuildingStill(canvas: SkCanvas, b: PaintedBuilding, focusColor: st
   const m = b.motion
   switch (b.state) {
     case 'scaffolding':
-      return paintScaffolding(canvas, b.placed, b.selected, focusColor)
+      return paintScaffolding(canvas, b.placed, b.selected, focusColor, 1, b.bondingPct)
     case 'collapsed':
       return paintRubble(canvas, b.placed)
     case 'tombstone':
@@ -239,7 +241,14 @@ function paintCrack(canvas: SkCanvas, b: PlacedBuilding, spread = 1) {
   canvas.drawPath(path.detach(), stroke(palette.signalCoral, 1.8))
 }
 
-function paintScaffolding(canvas: SkCanvas, b: PlacedBuilding, selected: boolean, focusColor: string, alpha = 1) {
+function paintScaffolding(
+  canvas: SkCanvas,
+  b: PlacedBuilding,
+  selected: boolean,
+  focusColor: string,
+  alpha = 1,
+  bondingPct: number | null = null,
+) {
   const { x, y, w, d, h } = b
   const a = Math.round(alpha * 10) / 10 // a few cached paints, not one per frame
   if (a <= 0) return
@@ -269,7 +278,20 @@ function paintScaffolding(canvas: SkCanvas, b: PlacedBuilding, selected: boolean
   const mastTop = ry - h - 22
   canvas.drawLine(rx, ry - h, rx, mastTop, stroke(palette.paper, 1.5, 0.9 * a))
   canvas.drawLine(rx, mastTop, lx - 6, mastTop, stroke(palette.paper, 1.5, 0.9 * a))
-  canvas.drawLine(lx - 2, mastTop + 5, lx + (rx - lx) * 0.5, mastTop + 5, stroke(palette.fog, 2, 0.5 * a))
+  const barStart = lx - 2
+  const barEnd = lx + (rx - lx) * 0.5
+  canvas.drawLine(barStart, mastTop + 5, barEnd, mastTop + 5, stroke(palette.fog, 2, 0.5 * a))
+  // The bonding bar fills as the curve fills; full means it is about to graduate.
+  if (bondingPct != null && bondingPct > 0) {
+    const f = Math.min(1, bondingPct / 100)
+    canvas.drawLine(
+      barStart,
+      mastTop + 5,
+      barStart + (barEnd - barStart) * f,
+      mastTop + 5,
+      stroke(palette.solanaGreen, 2, a),
+    )
+  }
   // One work lamp.
   canvas.drawCircle((lx + rx) / 2, y - h - (w + d) / 4 + 8, 2.5, fill(palette.sodium, a))
 }
@@ -295,7 +317,8 @@ function paintFalling(canvas: SkCanvas, b: PaintedBuilding, t: number) {
   }
   // Dust, then rubble.
   const dust = Math.round(Math.sin(Math.PI * e) * 4) / 10
-  if (dust > 0) canvas.drawOval(Skia.XYWHRect(x - w * 1.3, y - 18 - e * 10, (w + d) * 1.3, 24 + e * 10), fill(palette.fog, dust))
+  if (dust > 0)
+    canvas.drawOval(Skia.XYWHRect(x - w * 1.3, y - 18 - e * 10, (w + d) * 1.3, 24 + e * 10), fill(palette.fog, dust))
   if (e > 0.5) paintRubble(canvas, b.placed)
 }
 

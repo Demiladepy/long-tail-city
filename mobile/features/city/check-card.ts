@@ -15,6 +15,9 @@ export interface LifeExpectancy {
   since: string
   basis: string[] | string
   note: string
+  median_hours?: number | null
+  // Shown only once 100+ predictions have resolved (plan §6).
+  track_record?: { below_pct: number; died_within_24h_pct: number; resolved: number } | null
 }
 
 export interface CheckCard {
@@ -103,12 +106,22 @@ export function lifeLine(l: LifeExpectancy | null): { headline: string; basis: s
     }
   }
   const basis = Array.isArray(l.basis) ? l.basis.map((b) => b.replace(/_/g, ' ')).join(', ') : l.basis
+  const median = l.median_hours != null ? ` Pools like this lived a median of ${formatHours(l.median_hours)}.` : ''
+  const record = l.track_record
+    ? ` Track record: of pools we put under ${l.track_record.below_pct}%, ${Math.round(l.track_record.died_within_24h_pct)}% died within 24 hours (${l.track_record.resolved.toLocaleString('en-US')} resolved).`
+    : ''
   return {
-    headline: `${Math.round(l.observed_survival_pct)}% of similar tokens survived ${l.horizon_hours} hours.`,
-    basis: `Based on ${l.sample_size.toLocaleString('en-US')} similar pools seen since ${l.since.slice(0, 10)} (${basis}). A statistic, not a prediction.`,
+    headline: `${Math.round(l.observed_survival_pct)}% of similar tokens survived ${l.horizon_hours} hours.${median}`,
+    basis: `Based on ${l.sample_size.toLocaleString('en-US')} similar pools seen since ${l.since.slice(0, 10)} (${basis}). A statistic, not a prediction.${record}`,
   }
 }
 
 export function holderLine(h: CheckCard['top_holders'][number]) {
   return { who: h.label ?? shortAddress(h.address), pct: `${h.percentage.toFixed(1)}%` }
+}
+
+function formatHours(h: number) {
+  if (h < 1) return `${Math.max(1, Math.round(h * 60))}m`
+  if (h < 48) return `${Math.round(h * 10) / 10}h`.replace('.0h', 'h')
+  return `${Math.round(h / 24)}d`
 }
