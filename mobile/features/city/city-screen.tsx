@@ -1,14 +1,22 @@
 import { radius } from '@theme'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AttributionPlaque } from '@/components/attribution-plaque'
-import { BuildingActions } from '@/features/wallet/building-actions'
+import { WalletButton } from '@/features/wallet/wallet-ui'
+import { buildingFact } from './building-state'
 import { useTheme } from '@/theme/theme-provider'
 import { UiText } from '@/theme/ui-text'
 import { lastHourCounts } from './city-events'
+import { playHaptic } from '@/theme/haptics'
+import { useBlock } from '@/features/wallet/use-block'
+import { useWallet } from '@/features/wallet/use-wallet'
+import { useWatched } from '@/features/wallet/use-watch'
 import { useCity } from './city-data'
+import { blockHaptics } from './city-motion'
+import { focusHandled, subscribeFocus } from './focus'
+import { CityState } from './city-types'
 import { formatAgo } from './city-format'
 import { CityScene } from './city-scene'
 import { DistrictId } from './city-types'
@@ -22,12 +30,50 @@ function useNow(intervalMs: number) {
   return now
 }
 
+// Haptics only for your own block (held or watched buildings): crack and collapse buzz
+// REJECT, graduation CONFIRM. The rest of the city stays silent (haptics map).
+function useBlockHaptics(city: CityState | null) {
+  const wallet = useWallet()
+  const block = useBlock(wallet?.account?.address ?? null)
+  const watched = useWatched()
+  const ids = useMemo(() => {
+    const set = new Set<string>(watched.data ?? [])
+    if (block.data && !block.data.demo) {
+      for (const h of block.data.holdings ?? []) if (h.building_id) set.add(h.building_id)
+      for (const w of block.data.watched) set.add(w.building_id)
+    }
+    return set
+  }, [block.data, watched.data])
+  const prev = useRef<CityState | null>(null)
+  useEffect(() => {
+    if (!city) return
+    for (const event of blockHaptics(prev.current, city, ids, Date.now())) playHaptic(event)
+    prev.current = city
+  }, [city, ids])
+}
+
 export function CityScreen() {
   const { colors } = useTheme()
-  const { city, source, error } = useCity()
+  const { city, source, error, streaming } = useCity()
+  useBlockHaptics(city)
   const now = useNow(1000)
   const [district, setDistrict] = useState<DistrictId>('downtown')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null)
+  const [focusWanted, setFocusWanted] = useState<string | null>(null)
+
+  // An alert tap: switch to the building's district, select it and fly there.
+  useEffect(() => subscribeFocus(setFocusWanted), [])
+  useEffect(() => {
+    if (!focusWanted || !city) return
+    const b = city.buildings[focusWanted] ?? city.falling[focusWanted]
+    if (!b) return
+    setDistrict(b.district)
+    setSelectedId(b.id)
+    setFocus((f) => ({ id: b.id, nonce: (f?.nonce ?? 0) + 1 }))
+    focusHandled(focusWanted)
+    setFocusWanted(null)
+  }, [focusWanted, city])
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
 
   const onLayout = (e: LayoutChangeEvent) => {
@@ -95,19 +141,54 @@ export function CityScreen() {
             height={size.height}
             selectedId={selectedId}
             onSelect={setSelectedId}
+            focus={focus}
           />
         ) : (
           <View style={styles.centre}>
             <UiText variant="bodySmall" color={colors.textSecondary}>
-              {error ? `Could not reach the city. ${error.message}` : 'Loading the city…'}
+              {error
+                ? `Could not reach the city. Check your connection; it retries on its own. (${error.message})`
+                : 'Loading the city…'}
             </UiText>
           </View>
         )}
       </View>
 
       <View style={[styles.footer, { borderColor: colors.border }]}>
-        {/* Seat C: wallet actions for the tapped building. Moves into the check card when it lands. */}
-        {selectedId && city?.buildings[selectedId] && <BuildingActions building={city.buildings[selectedId]} />}
+        {/* In the graveyard: yesterday's obituary card. */}
+        {district === 'graveyard' && (
+          <View style={styles.selected}>
+            <View style={styles.selectedText}>
+              <UiText variant="titleM" numberOfLines={1}>
+                Yesterday&apos;s obituary
+              </UiText>
+              <UiText variant="bodySmall" color={colors.textSecondary} numberOfLines={1}>
+                Who fell, how long they lived, their peak
+              </UiText>
+            </View>
+            <WalletButton label="Read" onPress={() => router.push('/obituary')} />
+          </View>
+        )}
+        {/* The tapped building: one plain fact, then its check card (verdict, life expectancy, Watch / Buy / Sell). */}
+        {selectedId && city?.buildings[selectedId] && (
+          <View style={styles.selected}>
+            <View style={styles.selectedText}>
+              <UiText variant="titleM" numberOfLines={1}>{`$${city.buildings[selectedId].symbol}`}</UiText>
+              <UiText variant="bodySmall" color={colors.textSecondary} numberOfLines={1}>
+                {buildingFact(city.buildings[selectedId], city)}
+              </UiText>
+            </View>
+            <WalletButton
+              label="Check card"
+              onPress={() =>
+                router.push({
+                  pathname: '/check',
+                  params: { building_id: selectedId, status: city.buildings[selectedId].status },
+                })
+              }
+            />
+          </View>
+        )}
         <View style={styles.footerRow}>
           <UiText variant="numberM">Last hour</UiText>
           {counts ? (
@@ -125,9 +206,11 @@ export function CityScreen() {
               ? 'Demo data · contract mocks'
               : source === 'server-mock'
                 ? 'Mock data · the server has no CoinGecko key yet'
-              : city
-                ? `Live · updated ${formatAgo(now - Date.parse(city.generatedAt))}`
-                : 'Live · connecting'}
+                : city && error
+                  ? `Offline · showing the city from ${formatAgo(now - Date.parse(city.generatedAt))}. Reconnecting…`
+                  : city
+                    ? `Live${streaming ? '' : ' · reconnecting'} · updated ${formatAgo(now - Date.parse(city.generatedAt))}`
+                    : 'Live · connecting'}
           </UiText>
           <AttributionPlaque />
         </View>
@@ -137,6 +220,8 @@ export function CityScreen() {
 }
 
 const styles = StyleSheet.create({
+  selected: { alignItems: 'center', flexDirection: 'row', gap: 12 },
+  selectedText: { flex: 1 },
   screen: { flex: 1 },
   header: {
     alignItems: 'center',

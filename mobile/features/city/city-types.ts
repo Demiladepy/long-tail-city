@@ -28,6 +28,11 @@ export interface Building {
   is_stock: boolean
   issuer: string | null
   flags: { is_nsfw: boolean }
+  // From the live server: where the token is in its life, and how far up its bonding curve.
+  stage?: 'bonding' | 'graduated' | 'dex'
+  bonding_pct?: number | null
+  price_usd?: number | null
+  migrated_to?: string | null
 }
 
 export interface Tombstone {
@@ -95,4 +100,6 @@ export interface CityState {
   // Ids that rose (new pools) and collapsed, with their event time, for the "last hour" line.
   rose: Record<string, string>
   fell: Record<string, string>
+  // A collapsed building as it stood, kept only while it falls and lies as rubble on screen.
+  falling: Record<string, Building>
 }

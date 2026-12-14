@@ -92,6 +92,12 @@ export async function registerWallet(app: FastifyInstance, opts: WalletOptions =
     apiKey: process.env.JUPITER_API_KEY || undefined,
     now: () => Date.now(),
     verdict: opts.verdict,
+    buildingForMint: async (mint) => {
+      const bs = (await opts.buildings?.()) ?? [];
+      const mine = bs.filter((b) => b.token_mint === mint).sort((a, b) => (b.liquidity_usd ?? 0) - (a.liquidity_usd ?? 0));
+      return mine[0] ? { id: mine[0].id, token_mint: mine[0].token_mint } : null;
+    },
+    mintOfBuilding: async (id) => ((await opts.buildings?.()) ?? []).find((b) => b.id === id)?.token_mint ?? null,
     status: mainnetUrl ? statusFrom(createSolanaRpc(mainnetUrl)) : undefined,
   });
 

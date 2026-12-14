@@ -228,4 +228,18 @@ await test("downtown list is pruned: a pool that dropped out of the top list goe
   assert.deepEqual(city.snapshot().buildings.map((b) => b.current_pool), ["A"]);
 });
 
+await test("tombstonesSince: only falls after the time, newest first", async () => {
+  const { city } = setup();
+  const mk = (id: string, at: string): Detection => ({
+    type: "collapse",
+    building_id: id,
+    tombstone: { id, lived_seconds: 1, peak_liquidity_usd: 1, collapsed_at: at, tx: "T", remover: "R" },
+    ts: at,
+  });
+  city.onDetection(mk("solana:OLD", "2026-12-12T00:00:00Z"));
+  city.onDetection(mk("solana:NEW", "2026-12-13T11:00:00Z"));
+  assert.deepEqual(city.tombstonesSince(Date.parse("2026-12-13T00:00:00Z")).map((t) => t.id), ["solana:NEW"]);
+  assert.equal(city.tombstonesSince(0).length, 2);
+});
+
 console.log(`\n${passed} city tests passed`);

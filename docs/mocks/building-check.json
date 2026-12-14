@@ -1,16 +1,14 @@
 {
-  "liquidity_usd": 84000, "pool_age_hours": 31, "trades_24h": 1840, "unique_traders_24h": null,
-  "mint_authority": null, "freeze_authority": null, "top10_holders_pct": 38.2,
-  "insight": "MOCK insight text from CoinGecko, if any",
-  "verdict": "pass",
-  "reasons": ["Liquidity above $50k", "Mint authority revoked"],
-  "life_expectancy": {
-    "horizon_hours": 24,
-    "observed_survival_pct": 31,
-    "sample_size": 120,
-    "since": "2026-12-10",
-    "basis": ["pool_age", "liquidity", "holder_spread", "mint_authority"],
-    "note": "MOCK. Measured rate among similar tokens we watched, not a prediction."
-  },
-  "attribution": "Data by CoinGecko API"
+  "building_id": "solana:MOCKPOOL1", "symbol": "MOCK", "name": "Mock Token",
+  "pool": "MOCKPOOL1", "token_mint": "MOCKMINT1", "checked_at": "2026-12-14T12:00:00.000Z",
+  "liquidity_usd": 84000, "pool_age_hours": 31, "trades_24h": 1840, "unique_traders_24h": 610, "volume_24h_usd": 143935,
+  "mint_authority": "revoked", "freeze_authority": "revoked", "authority_source": "coingecko",
+  "holders_count": 19901, "top10_holders_pct": 38.2,
+  "top_holders": [{"address": "MOCK_HOLDER_1", "label": "Raydium", "percentage": 21.4}],
+  "insight": null,
+  "verdict": "pass", "label": "Sturdy",
+  "reasons": ["Liquidity above $50k ($84k)", "Mint authority revoked", "Freeze authority revoked", "Top 10 holders own 38%"],
+  "life_expectancy": null,
+  "disclaimer": "These are Long Tail City's rules, not financial advice.",
+  "attribution": "Powered by CoinGecko API"
 }

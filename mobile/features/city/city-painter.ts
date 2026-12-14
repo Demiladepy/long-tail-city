@@ -2,6 +2,7 @@ import { BuildingState, buildingFaces, buildingStates, motion, palette } from '@
 import { PaintStyle, SkCanvas, Skia, SkPaint, StrokeCap, TileMode } from '@shopify/react-native-skia'
 import { CRACK_PATHS } from './crack-paths'
 import { DistrictLayout, hash01, PlacedBuilding, PlacedTombstone, roofPoint } from './city-layout'
+import { BuildingMotion, easeOut } from './city-motion'
 
 // Draws a district with Skia's imperative API, recorded once into a picture.
 // Rules from the art board: silhouette before colour, light means activity,
@@ -15,6 +16,10 @@ export interface PaintedBuilding {
   district: string
   stockMarketOpen: boolean
   selected: boolean
+  /** Share of the bonding curve filled, 0 to 100, for scaffolding on a launchpad. */
+  bondingPct?: number | null
+  /** Where the building is in an event animation; absent or all null when still. */
+  motion?: BuildingMotion
 }
 
 export interface PaintedTombstone {
@@ -90,11 +95,30 @@ function paintHorizon(canvas: SkCanvas, layout: DistrictLayout) {
   canvas.drawRect(Skia.XYWHRect(0, top, layout.width, 40), paint)
 }
 
-function paintBuilding(canvas: SkCanvas, b: PaintedBuilding, focusColor: string) {
+export function paintBuilding(canvas: SkCanvas, b: PaintedBuilding, focusColor: string) {
+  const m = b.motion
+  const { x, y } = b.placed
+  // Rise: the building grows out of the ground (scaffolding too).
+  if (m?.rise != null) {
+    const e = Math.max(0.02, easeOut(m.rise))
+    canvas.save()
+    canvas.translate(x, y)
+    canvas.scale(1, e)
+    canvas.translate(-x, -y)
+    paintBuildingStill(canvas, { ...b, motion: { ...m, rise: null } }, focusColor)
+    canvas.restore()
+    return
+  }
+  if (b.state === 'collapsed' && m?.fall != null) return paintFalling(canvas, b, m.fall)
+  paintBuildingStill(canvas, b, focusColor)
+}
+
+function paintBuildingStill(canvas: SkCanvas, b: PaintedBuilding, focusColor: string) {
   const { x, y, w, d, h } = b.placed
+  const m = b.motion
   switch (b.state) {
     case 'scaffolding':
-      return paintScaffolding(canvas, b.placed, b.selected, focusColor)
+      return paintScaffolding(canvas, b.placed, b.selected, focusColor, 1, b.bondingPct)
     case 'collapsed':
       return paintRubble(canvas, b.placed)
     case 'tombstone':
@@ -102,9 +126,11 @@ function paintBuilding(canvas: SkCanvas, b: PaintedBuilding, focusColor: string)
   }
 
   const cracking = b.state === 'cracking'
+  // Crack: the lean sets in as the crack spreads, then holds.
+  const crackT = cracking && m?.crack != null ? easeOut(m.crack) : 1
   if (cracking) {
     canvas.save()
-    canvas.rotate(-motion.crackLeanDeg, x, y)
+    canvas.rotate(-motion.crackLeanDeg * crackT, x, y)
   }
 
   const token = buildingStates[b.state]
@@ -119,7 +145,7 @@ function paintBuilding(canvas: SkCanvas, b: PaintedBuilding, focusColor: string)
   paintWindows(canvas, b, [lx, ly], [x, y], 0)
   paintWindows(canvas, b, [x, y], [rx, ry], 1)
 
-  if (cracking) paintCrack(canvas, b.placed)
+  if (cracking) paintCrack(canvas, b.placed, crackT)
   if (b.selected) {
     const outline = stroke(focusColor, 1.5)
     quad(canvas, [lx, ly, x, y, rx, ry, rx, ry - h, x - w + d, y - w / 2 - d / 2 - h, lx, ly - h], outline)
@@ -127,9 +153,17 @@ function paintBuilding(canvas: SkCanvas, b: PaintedBuilding, focusColor: string)
 
   const roof = roofPoint(b.placed)
   if (b.state === 'graduated') {
+    // Graduation: the scaffolding drops away and the beacon comes on.
+    const g = m?.graduate != null ? easeOut(m.graduate) : 1
+    if (g < 1) {
+      canvas.save()
+      canvas.translate(0, g * h * 0.4)
+      paintScaffolding(canvas, b.placed, false, focusColor, 1 - g)
+      canvas.restore()
+    }
     canvas.drawLine(roof.x, roof.y, roof.x, roof.y - 9, stroke(palette.fog, 1))
-    canvas.drawCircle(roof.x, roof.y - 11, 3, fill(palette.solanaGreen))
-    canvas.drawCircle(roof.x, roof.y - 11, 7, fill(palette.solanaGreen, 0.18))
+    canvas.drawCircle(roof.x, roof.y - 11, 3 * Math.max(0.3, g), fill(palette.solanaGreen))
+    canvas.drawCircle(roof.x, roof.y - 11, 7 * g, fill(palette.solanaGreen, 0.18))
   } else if (b.district === 'downtown' && !cracking) {
     // Aircraft warning light on Downtown roofs.
     canvas.drawCircle(roof.x, roof.y - 6, 2.5, fill(palette.solanaPurple))
@@ -191,8 +225,10 @@ function paintWindows(canvas: SkCanvas, b: PaintedBuilding, from: number[], to: 
   batches.forEach((path, color) => canvas.drawPath(path.detach(), fill(color)))
 }
 
-function paintCrack(canvas: SkCanvas, b: PlacedBuilding) {
-  const shape = CRACK_PATHS[Math.floor(hash01(`${b.id}:crack`) * CRACK_PATHS.length)]
+function paintCrack(canvas: SkCanvas, b: PlacedBuilding, spread = 1) {
+  const full = CRACK_PATHS[Math.floor(hash01(`${b.id}:crack`) * CRACK_PATHS.length)]
+  // The crack runs down the face as it spreads.
+  const shape = full.slice(0, Math.max(2, Math.ceil(full.length * spread)))
   const lx = b.x - b.w,
     ly = b.y - b.w / 2
   const path = Skia.PathBuilder.Make()
@@ -205,9 +241,18 @@ function paintCrack(canvas: SkCanvas, b: PlacedBuilding) {
   canvas.drawPath(path.detach(), stroke(palette.signalCoral, 1.8))
 }
 
-function paintScaffolding(canvas: SkCanvas, b: PlacedBuilding, selected: boolean, focusColor: string) {
+function paintScaffolding(
+  canvas: SkCanvas,
+  b: PlacedBuilding,
+  selected: boolean,
+  focusColor: string,
+  alpha = 1,
+  bondingPct: number | null = null,
+) {
   const { x, y, w, d, h } = b
-  const line = stroke(selected ? focusColor : palette.paper, 1, selected ? 1 : 0.75)
+  const a = Math.round(alpha * 10) / 10 // a few cached paints, not one per frame
+  if (a <= 0) return
+  const line = stroke(selected ? focusColor : palette.paper, 1, (selected ? 1 : 0.75) * a)
   const lx = x - w,
     ly = y - w / 2
   const rx = x + d,
@@ -231,11 +276,50 @@ function paintScaffolding(canvas: SkCanvas, b: PlacedBuilding, selected: boolean
   }
   // Crane: mast, arm, and the bonding bar track (filled when the API sends bonding progress).
   const mastTop = ry - h - 22
-  canvas.drawLine(rx, ry - h, rx, mastTop, stroke(palette.paper, 1.5, 0.9))
-  canvas.drawLine(rx, mastTop, lx - 6, mastTop, stroke(palette.paper, 1.5, 0.9))
-  canvas.drawLine(lx - 2, mastTop + 5, lx + (rx - lx) * 0.5, mastTop + 5, stroke(palette.fog, 2, 0.5))
+  canvas.drawLine(rx, ry - h, rx, mastTop, stroke(palette.paper, 1.5, 0.9 * a))
+  canvas.drawLine(rx, mastTop, lx - 6, mastTop, stroke(palette.paper, 1.5, 0.9 * a))
+  const barStart = lx - 2
+  const barEnd = lx + (rx - lx) * 0.5
+  canvas.drawLine(barStart, mastTop + 5, barEnd, mastTop + 5, stroke(palette.fog, 2, 0.5 * a))
+  // The bonding bar fills as the curve fills; full means it is about to graduate.
+  if (bondingPct != null && bondingPct > 0) {
+    const f = Math.min(1, bondingPct / 100)
+    canvas.drawLine(
+      barStart,
+      mastTop + 5,
+      barStart + (barEnd - barStart) * f,
+      mastTop + 5,
+      stroke(palette.solanaGreen, 2, a),
+    )
+  }
   // One work lamp.
-  canvas.drawCircle((lx + rx) / 2, y - h - (w + d) / 4 + 8, 2.5, fill(palette.sodium))
+  canvas.drawCircle((lx + rx) / 2, y - h - (w + d) / 4 + 8, 2.5, fill(palette.sodium, a))
+}
+
+// Collapse: the tower drops into its own footprint, leaning, while the rubble settles in.
+function paintFalling(canvas: SkCanvas, b: PaintedBuilding, t: number) {
+  const { x, y, w, d, h } = b.placed
+  const e = easeOut(t)
+  const a = Math.round((1 - e) * 10) / 10
+  if (a > 0) {
+    const hh = h * (1 - e * 0.9)
+    const lx = x - w,
+      ly = y - w / 2
+    const rx = x + d,
+      ry = y - d / 2
+    canvas.save()
+    canvas.rotate(-(motion.crackLeanDeg + e * 7), x, y)
+    const faces = buildingStates.cracking.faces
+    quad(canvas, [lx, ly, x, y, x, y - hh, lx, ly - hh], fill(faces.left, a))
+    quad(canvas, [x, y, rx, ry, rx, ry - hh, x, y - hh], fill(faces.right, a))
+    quad(canvas, [lx, ly - hh, x, y - hh, rx, ry - hh, x - w + d, y - w / 2 - d / 2 - hh], fill(faces.top, a))
+    canvas.restore()
+  }
+  // Dust, then rubble.
+  const dust = Math.round(Math.sin(Math.PI * e) * 4) / 10
+  if (dust > 0)
+    canvas.drawOval(Skia.XYWHRect(x - w * 1.3, y - 18 - e * 10, (w + d) * 1.3, 24 + e * 10), fill(palette.fog, dust))
+  if (e > 0.5) paintRubble(canvas, b.placed)
 }
 
 function paintRubble(canvas: SkCanvas, b: PlacedBuilding) {

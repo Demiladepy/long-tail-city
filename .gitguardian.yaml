@@ -1,0 +1,13 @@
+# GitGuardian config. Solana addresses (token mints, pool and wallet addresses) are public
+# and look like high-entropy secrets. Tests and contract mocks are full of them; real keys
+# live only in Fly secrets and .env (gitignored). gitleaks in CI has the same allowlist.
+version: 2
+secret:
+  ignored_paths:
+    - "**/*.test.ts"
+    - "docs/mocks/**"
+  ignored_matches:
+    - name: BONK token mint (public address)
+      match: DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263
+    - name: USDC token mint (public address)
+      match: EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v

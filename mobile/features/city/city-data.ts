@@ -125,5 +125,20 @@ export function demoSnapshot(nowMs: number): CitySnapshot {
 }
 
 function restamp(event: StreamEvent, atMs: number): StreamEvent {
-  return { ...event, ts: new Date(atMs).toISOString() }
+  const ts = new Date(atMs).toISOString()
+  // The demo tells the whole story on one building: the one that cracks is the one that falls.
+  if (event.type === 'collapse') {
+    const crack = (streamMock as unknown as StreamEvent[]).find((e) => e.type === 'crack')
+    if (crack && crack.type === 'crack') {
+      const id = crack.building_id
+      const symbol = (snapshotMock as unknown as CitySnapshot).buildings.find((b) => b.id === id)?.symbol
+      return {
+        ...event,
+        building_id: id,
+        ts,
+        tombstone: { ...event.tombstone, id, ...(symbol ? { symbol } : {}), collapsed_at: ts },
+      }
+    }
+  }
+  return { ...event, ts }
 }

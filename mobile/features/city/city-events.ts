@@ -17,6 +17,7 @@ export function cityFromSnapshot(snapshot: CitySnapshot): CityState {
     graduated: {},
     rose: {},
     fell: {},
+    falling: {},
   }
 }
 
@@ -48,6 +49,10 @@ export function resyncFromSnapshot(state: CityState | null, snapshot: CitySnapsh
     graduated: state.graduated,
     rose: state.rose,
     fell: state.fell,
+    // Keep a falling building only while its fall can still be on screen.
+    falling: Object.fromEntries(
+      Object.entries(state.falling).filter(([id]) => Date.now() - Date.parse(state.fell[id] ?? '') < 60_000),
+    ),
   }
 }
 
@@ -81,11 +86,12 @@ export function applyEvent(state: CityState, event: StreamEvent, nowMs: number =
       }
     }
     case 'collapse': {
-      const { [event.building_id]: _gone, ...buildings } = state.buildings
+      const { [event.building_id]: gone, ...buildings } = state.buildings
       const alreadyBuried = state.tombstones.some((t) => t.id === event.tombstone.id)
       return {
         ...state,
         buildings,
+        falling: gone ? { ...state.falling, [gone.id]: { ...gone, status: 'collapsed' } } : state.falling,
         order: state.order.filter((id) => id !== event.building_id),
         tombstones: alreadyBuried ? state.tombstones : [...state.tombstones, event.tombstone],
         fell: { ...state.fell, [event.building_id]: event.ts },
