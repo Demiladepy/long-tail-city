@@ -25,10 +25,18 @@ import { useTheme } from '@/theme/theme-provider'
 import { UiText } from '@/theme/ui-text'
 import { buildingFact, lightLevel, visualState } from './building-state'
 import { formatLifespan, formatUsd } from './city-format'
-import { DistrictLayout, drawOrder, hitTest, layoutBuildings, layoutGraveyard, roofPoint } from './city-layout'
+import {
+  DistrictLayout,
+  drawOrder,
+  hitTest,
+  layoutGraveyard,
+  roofPoint,
+  stableLayoutBuildings,
+  StableLayoutState,
+} from './city-layout'
 import { paintBuilding, paintCity } from './city-painter'
 import { animatingIds, anyAnimating, buildingMotion, isBuried } from './city-motion'
-import { CityState, DistrictId } from './city-types'
+import { Building, CityState, DistrictId } from './city-types'
 import { isUsMarketOpen } from './market-hours'
 import {
   clampScale,
@@ -55,6 +63,8 @@ export interface CitySceneProps {
   height: number
   selectedId: string | null
   onSelect: (id: string | null) => void
+  /** Fly the camera to this building; a new nonce flies again. */
+  focus?: { id: string; nonce: number } | null
 }
 
 // Recording a district of a few hundred buildings takes long enough to stall
@@ -78,6 +88,20 @@ function useFrame<T>(value: T, intervalMs: number, resetKey: string): T {
   }, [value, intervalMs, throttled, resetKey, frame.key])
   // Small districts and a fresh district switch show the latest value straight away.
   return throttled && frame.key === resetKey ? frame.value : value
+}
+
+// Each district remembers where its buildings stand, so a rise or a fall never moves the neighbours.
+const stableStates = new Map<string, StableLayoutState>()
+function stableLayout(district: string, buildings: Building[], width: number, height: number) {
+  const { layout, state } = stableLayoutBuildings(
+    stableStates.get(district) ?? null,
+    district,
+    buildings,
+    width,
+    height,
+  )
+  stableStates.set(district, state)
+  return layout
 }
 
 // Runs a ~30 fps clock only while an event animation is playing; otherwise still.
@@ -125,6 +149,7 @@ function CitySceneFrame({
   height,
   selectedId,
   onSelect,
+  focus,
   animNow,
   animKey,
 }: CitySceneProps & { animNow: number; animKey: string }) {
@@ -149,7 +174,7 @@ function CitySceneFrame({
     () =>
       district === 'graveyard'
         ? layoutGraveyard(city.tombstones, width, height)
-        : layoutBuildings(buildings, width, height),
+        : stableLayout(district, buildings, width, height),
     [district, city.tombstones, buildings, width, height],
   )
 
@@ -161,16 +186,17 @@ function CitySceneFrame({
     const painted = drawOrder(layout.buildings)
       .filter((placed) => !moving.has(placed.id))
       .map((placed) => {
-      const building = get(placed.id)
-      return {
-        placed,
-        state: visualState(building, city, nowMs),
-        light: lightLevel(building, city, nowMs),
-        district: building.district,
-        stockMarketOpen,
-        selected: placed.id === selectedId,
-      }
-    })
+        const building = get(placed.id)
+        return {
+          placed,
+          state: visualState(building, city, nowMs),
+          light: lightLevel(building, city, nowMs),
+          district: building.district,
+          stockMarketOpen,
+          selected: placed.id === selectedId,
+          bondingPct: building.bonding_pct ?? null,
+        }
+      })
     const tombstones = layout.tombstones.map((placed) => ({ placed, selected: placed.id === selectedId }))
     return createPicture(
       (canvas) => paintCity(canvas, { layout, buildings: painted, tombstones, focusColor: colors.focus }),
@@ -184,7 +210,12 @@ function CitySceneFrame({
     if (!animKey) return null
     const moving = new Set(animKey.split(','))
     const ordered = drawOrder(layout.buildings)
-    const boxes = (p: (typeof ordered)[number]) => ({ l: p.x - p.w - 8, r: p.x + p.d + 8, t: p.y - p.h - 40, b: p.y + 8 })
+    const boxes = (p: (typeof ordered)[number]) => ({
+      l: p.x - p.w - 8,
+      r: p.x + p.d + 8,
+      t: p.y - p.h - 40,
+      b: p.y + 8,
+    })
     const movingBoxes = ordered.filter((p) => moving.has(p.id)).map(boxes)
     if (movingBoxes.length === 0) return null
     let seen = false
@@ -209,6 +240,7 @@ function CitySceneFrame({
               district: building.district,
               stockMarketOpen,
               selected: placed.id === selectedId,
+              bondingPct: building.bonding_pct ?? null,
               motion: buildingMotion(placed.id, city, animNow, reduceMotion),
             },
             colors.focus,
@@ -266,6 +298,18 @@ function CitySceneFrame({
     apply(initialTransform(vp.get()), false)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only on these changes
   }, [district, width, height])
+
+  // An alert tap: fly to the building and frame it.
+  useEffect(() => {
+    if (!focus) return
+    const placed = layout.buildings.find((b) => b.id === focus.id)
+    if (!placed) return
+    const v = vp.get()
+    const s = clampScale(Math.max(scale.get(), DOUBLE_TAP_ZOOM), v)
+    const cy = placed.y - placed.h / 2
+    apply(clampTransform({ scale: s, tx: v.viewWidth / 2 - placed.x * s, ty: v.viewHeight / 2 - cy * s }, v), true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fly only when asked
+  }, [focus?.nonce, layout])
 
   // Same district, content changed (a building rose or fell): keep the view, just re-clamp.
   useEffect(() => {

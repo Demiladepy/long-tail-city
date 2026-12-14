@@ -6,6 +6,7 @@ import * as Notifications from 'expo-notifications'
 import { router } from 'expo-router'
 import { useEffect } from 'react'
 import { Platform } from 'react-native'
+import { requestFocus } from '@/features/city/focus'
 import { getDeviceId } from './device-id'
 import { walletApi } from './wallet-api'
 
@@ -109,7 +110,10 @@ async function handle(response: Notifications.NotificationResponse) {
     await Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => {})
     return
   }
-  // "Review and sell", or a tap on the alert itself: open the prepared sell.
+  // "Review and sell", or a tap on the alert itself: fly the city to the building,
+  // then open the prepared sell over it.
+  requestFocus(d.building_id)
+  await new Promise((r) => setTimeout(r, 700))
   router.push({
     pathname: '/trade',
     params: {

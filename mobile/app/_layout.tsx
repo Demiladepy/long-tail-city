@@ -28,6 +28,7 @@ export default function RootLayout() {
           <Stack.Screen name="wallet" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
           <Stack.Screen name="trade" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
           <Stack.Screen name="check" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+          <Stack.Screen name="obituary" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack>
         <AlertRouting />
         <StatusBar style="light" />

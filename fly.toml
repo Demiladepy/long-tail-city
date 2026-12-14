@@ -40,3 +40,8 @@ primary_region = "lhr"
 [[vm]]
   size = "shared-cpu-1x"
   memory = "512mb"
+
+# Always come back: after a crash, an out-of-memory kill or a host move.
+[[restart]]
+  policy = "always"
+  retries = 10

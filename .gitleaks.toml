@@ -1,0 +1,13 @@
+# Secret scan config. Extends gitleaks' default rules.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public on-chain addresses used in tests and mocks (token mints and pools are public, not secrets)"
+regexes = [
+  '''DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263''', # BONK mint
+  '''EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v''', # USDC mint
+  '''Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB''', # USDT mint
+  '''So11111111111111111111111111111111111111112''',  # wrapped SOL
+]
+paths = ['''docs/mocks/.*\.json''']
