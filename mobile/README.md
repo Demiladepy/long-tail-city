@@ -30,8 +30,11 @@ npx eas-cli build -p android --profile development  # dev client, then `npm run 
 - With no `EXPO_PUBLIC_API_URL`, the app runs on the contract mocks in `../docs/mocks` plus
   demo filler buildings (`features/city/demo-city.ts`). It replays `stream-events.json` and
   sends a few demo trades so windows light up. The footer says "Demo data".
-- With `EXPO_PUBLIC_API_URL=http://<backend>:3000` in `mobile/.env`, it polls
-  `/v1/city/snapshot` every 15 s. The WebSocket stream will replace polling once Seat B builds it.
+- With `EXPO_PUBLIC_API_URL=http://<backend>:3000` in `mobile/.env`, it reads the snapshot and
+  follows `/v1/city/stream` (snapshot every 60 s as a resync while the stream is up, 15 s without).
+- The `preview` and `production` EAS builds use the deployed backend,
+  `https://long-tail-city-api.fly.dev` (set in `eas.json`). Until the server has a CoinGecko key
+  it serves the mocks marked as such, and the footer says "Mock data".
 
 ## Layout
 

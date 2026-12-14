@@ -11,6 +11,8 @@ are announced in the group chat before they are pushed.
 - Show "Data by CoinGecko API" wherever the data appears.
 
 ## Endpoints
+Deployed: `https://long-tail-city-api.fly.dev` (Fly, one always-on machine in London, volume on `backend/data`). Stream: `wss://long-tail-city-api.fly.dev/v1/city/stream`. `/debug/*` needs `DEBUG_TOKEN`.
+
 | Method | Path | Status | Mock |
 |---|---|---|---|
 | GET | `/health` | built | n/a |

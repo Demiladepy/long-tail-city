@@ -82,6 +82,7 @@ export async function registerWallet(app: FastifyInstance, opts: WalletOptions =
       devnet.sendTransaction(wire as Base64EncodedWireTransaction, { encoding: "base64", preflightCommitment: "confirmed" }).send(),
     status: statusFrom(devnet),
     now: () => Date.now(),
+    log,
   });
   void topUpFeePayer(devnet, feePayer, log);
 

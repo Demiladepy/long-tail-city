@@ -105,6 +105,31 @@ await test("flag: an unfunded sponsor is reported plainly, not as a crash", asyn
   await assert.rejects(flag.submit(out.request_id, await userSigns(out.transaction_base64, user)), (e: FlagError) => e.status === 503);
 });
 
+await test("flag: production-mode errors (codes only, no text) are still read", async () => {
+  const feePayer = await generateKeyPairSigner();
+  const user = await generateKeyPairSigner();
+  const codeOnly = (code: number) => {
+    const inner = Object.assign(new Error(`Solana error #${code}`), { context: { __code: code } });
+    return Object.assign(new Error("Solana error #-32002"), { context: { __code: -32002 }, cause: inner });
+  };
+  const logs: string[] = [];
+  for (const [code, status] of [[7050006, 503], [7050003, 503], [7050005, 503], [7050008, 409], [7050999, 502]] as const) {
+    const flag = createFlag({
+      feePayer,
+      latestBlockhash: async () => BH,
+      send: async () => {
+        throw codeOnly(code);
+      },
+      status: async () => null,
+      now: () => 0,
+      log: (m) => logs.push(m),
+    });
+    const out = await flag.build(user.address, POOL);
+    await assert.rejects(flag.submit(out.request_id, await userSigns(out.transaction_base64, user)), (e: FlagError) => e.status === status);
+  }
+  assert.ok(logs.some((l) => l.includes("7050999")), "an unknown rejection is logged with its code");
+});
+
 await test("flag: unsigned transaction and bad wallet are refused", async () => {
   const { flag, user } = await flagSetup();
   const out = await flag.build(user.address, POOL);

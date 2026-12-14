@@ -59,7 +59,14 @@ const snapshot = async () => {
 app.get("/v1/city/snapshot", async () => snapshot());
 app.get("/v1/building/:id/check", async () => mock("building-check.json"));
 
-// Debug only. Remove or protect before this is deployed publicly.
+// Debug routes: only with ?token=<DEBUG_TOKEN> (or header x-debug-token). Without DEBUG_TOKEN set
+// they are off. /debug/pools spends CoinGecko credits, so it must never be open to the public.
+app.addHook("onRequest", async (req, reply) => {
+  if (!req.url.startsWith("/debug/")) return;
+  const want = process.env.DEBUG_TOKEN;
+  const got = (req.headers["x-debug-token"] as string | undefined) ?? new URL(req.url, "http://x").searchParams.get("token");
+  if (!want || got !== want) return reply.code(404).send({ message: "Not found" });
+});
 app.get("/debug/pools", async () => topSolanaPools());
 app.get("/debug/relay", async () => relayStats());
 app.get("/debug/city", async () => ({ ...city.stats(), stream: stream.stats() }));
