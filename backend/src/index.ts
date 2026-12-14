@@ -8,6 +8,8 @@ import { cg, creditStats, topSolanaPools } from "./coingecko.js";
 import { relayDetector, relayStats, startRelay } from "./relay.js";
 import { createCity, type Tombstone } from "./city/city.js";
 import { createStreamHub } from "./city/stream.js";
+import { CheckError, createCheck } from "./city/check.js";
+import { address, createSolanaRpc } from "@solana/kit";
 import type { Detection } from "./detector.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { alertOnDetection, registerWallet } from "./wallet/routes.js";
@@ -57,7 +59,31 @@ const snapshot = async () => {
   return cached.value as ReturnType<typeof city.snapshot>;
 };
 app.get("/v1/city/snapshot", async () => snapshot());
-app.get("/v1/building/:id/check", async () => mock("building-check.json"));
+// The check card. Without a CoinGecko key: the contract mock, marked as mock.
+const mainnet = createSolanaRpc(process.env.MAINNET_RPC_URL || "https://api.mainnet-beta.solana.com");
+const check = createCheck({
+  cg,
+  now: () => Date.now(),
+  overBudget: () => creditStats().callsThisHour >= Number(process.env.HOURLY_CALL_BUDGET ?? 1500),
+  log: (m) => app.log.warn(m),
+  building: async (id) => city.snapshot().buildings.find((b) => b.id === id || b.current_pool === id) ?? null,
+  mintAccount: async (mint) => {
+    const r = await mainnet.getAccountInfo(address(mint), { encoding: "jsonParsed" }).send();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const info = (r.value?.data as any)?.parsed?.info;
+    if (!info || !("mintAuthority" in info)) return undefined;
+    return { mintAuthority: info.mintAuthority ?? null, freezeAuthority: info.freezeAuthority ?? null };
+  },
+});
+app.get("/v1/building/:id/check", async (req, reply) => {
+  if (!hasKey) return { ...(await mock("building-check.json")), source: "mock" };
+  try {
+    return await check.get(decodeURIComponent((req.params as { id: string }).id));
+  } catch (e) {
+    if (e instanceof CheckError) return reply.code(e.status).send({ error: e.message });
+    throw e;
+  }
+});
 
 // Debug routes: only with ?token=<DEBUG_TOKEN> (or header x-debug-token). Without DEBUG_TOKEN set
 // they are off. /debug/pools spends CoinGecko credits, so it must never be open to the public.

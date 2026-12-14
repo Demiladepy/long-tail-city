@@ -7,5 +7,5 @@
       "tx": "MOCK_TX_SIGNATURE", "remover": "MOCK_REMOVER_ADDRESS"
     }
   ],
-  "attribution": "Data by CoinGecko API"
+  "attribution": "Powered by CoinGecko API"
 }
