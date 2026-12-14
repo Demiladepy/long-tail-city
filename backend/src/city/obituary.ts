@@ -4,6 +4,14 @@
 import { createRequire } from "node:module";
 import { Resvg } from "@resvg/resvg-js";
 import type { Tombstone } from "./city.js";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+// The official CoinGecko symbol, unmodified, from the brand kit (backend/assets/README.txt).
+// Works from src/city (tsx) and dist/city (the image), both two levels below backend/.
+const CG_SYMBOL = `data:image/svg+xml;base64,${readFileSync(
+  fileURLToPath(new URL("../../assets/coingecko-symbol.svg", import.meta.url)),
+).toString("base64")}`;
 
 const require = createRequire(import.meta.url);
 const FONTS = [
@@ -132,8 +140,9 @@ export function obituarySvg(o: Obituary): string {
   <text x="60" y="160" font-family="${serif}" font-size="64" fill="${C.paper}">${o.count === 1 ? "1 building fell" : `${o.count} buildings fell`} on ${esc(longDate)}</text>
   <text x="60" y="210" font-family="${mono}" font-size="22" fill="${C.fog}">${esc(line2)}</text>
   ${stones}${empty}
-  <rect x="860" y="600" width="300" height="44" rx="8" fill="${C.paper}"/>
-  <text x="1010" y="628" font-family="${mono}" font-weight="500" font-size="18" fill="${C.ink}" text-anchor="middle">Powered by CoinGecko API</text>
+  <rect x="836" y="598" width="324" height="48" rx="8" fill="${C.paper}"/>
+  <image x="848" y="607" width="30" height="30" href="${CG_SYMBOL}"/>
+  <text x="1018" y="628" font-family="${mono}" font-weight="500" font-size="18" fill="${C.ink}" text-anchor="middle">Powered by CoinGecko API</text>
   <text x="60" y="630" font-family="${mono}" font-size="16" fill="${C.paper}">Lifespan = collapse − pool creation. Facts, not verdicts.</text>
 </svg>`;
 }

@@ -1,13 +1,14 @@
 import { attribution, radius } from '@theme'
 import * as WebBrowser from 'expo-web-browser'
-import { Pressable, StyleSheet, View } from 'react-native'
-import { useTheme } from '@/theme/theme-provider'
+import { Image } from 'expo-image'
+import { Pressable, StyleSheet } from 'react-native'
+import cgSymbol from '@/assets/brand/coingecko-symbol.png'
 import { UiText } from '@/theme/ui-text'
 
 // "Powered by CoinGecko API" on a solid Street Slate plaque, at least 10 pt, linked.
-// Never placed over buildings. TODO: swap the ring for the official logo from the brand kit.
+// Never placed over buildings. The logo is CoinGecko's official symbol, unmodified, from the
+// brand kit (assets/brand/README.txt).
 export function AttributionPlaque() {
-  const { colors } = useTheme()
   return (
     <Pressable
       accessibilityRole="link"
@@ -19,7 +20,7 @@ export function AttributionPlaque() {
         { backgroundColor: attribution.plaque.background, borderColor: attribution.plaque.border },
       ]}
     >
-      <View style={[styles.logo, { borderColor: colors.textSecondary }]} />
+      <Image source={cgSymbol} style={styles.logo} contentFit="contain" accessibilityIgnoresInvertColors />
       <UiText variant="bodySmall">{attribution.text}</UiText>
     </Pressable>
   )
@@ -38,9 +39,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   logo: {
-    borderRadius: 999,
-    borderWidth: 1.5,
-    height: 18,
-    width: 18,
+    height: 20,
+    width: 20,
   },
 })

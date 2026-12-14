@@ -71,7 +71,7 @@ All calls are server-side (`x-cg-pro-api-key`), counted by a credits guard that 
 | Your Block profit and loss | `/onchain/wallets/{address}/pnl?networks=solana` | `backend/src/wallet/block.ts` |
 | Bonding curve and graduation (scaffolding, migration) | pool attributes `graduation_percentage`, `migrated_destination_pool_address` | `backend/src/adapter.ts`, `backend/src/detector.ts` |
 
-"Powered by CoinGecko API", linked to coingecko.com/en/api, sits on a solid plaque on the city HUD, check card, Your Block, the sell sheet and the obituary card (`mobile/components/attribution-plaque.tsx`).
+"Powered by CoinGecko API", with CoinGecko's official symbol from its brand kit (unmodified) and linked to coingecko.com/en/api, sits on a solid plaque on the city HUD, check card, Your Block, the sell sheet and the obituary card (`mobile/components/attribution-plaque.tsx`).
 
 ## How Solana Mobile is used
 
