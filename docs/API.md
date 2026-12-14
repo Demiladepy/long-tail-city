@@ -18,7 +18,7 @@ Deployed: `https://long-tail-city-api.fly.dev` (Fly, one always-on machine in Lo
 | GET | `/health` | built | n/a |
 | GET | `/v1/city/snapshot` | built (live with a CoinGecko key; mock marked `source: "mock"` without) | `snapshot.json` |
 | WSS | `/v1/city/stream` | built | `stream-events.json` |
-| GET | `/v1/building/:id/check` | mock | `building-check.json` |
+| GET | `/v1/building/:id/check` | built (live with a key; mock marked `source: "mock"` without) | `building-check.json` |
 | GET | `/v1/block/:wallet?device_id=`, `/v1/block?device_id=` | built (Seat C) | `block.json` |
 | POST | `/v1/watch` | built (Seat C) | `watch.json` |
 | DELETE | `/v1/watch` | built (Seat C) | `watch.json` |
@@ -60,9 +60,12 @@ How the server makes them (src/city/stream.ts):
 - New fields: `source` (`live` | `mock`), `stage`, `bonding_pct`, `migrated_to`, `price_usd`. `change_24h_pct` is `null` when the token is on the quote side of its pool (no honest number).
 - A collapsed building stays (fallen) for 10 min, then only its tombstone remains.
 
-## Check card
-Adds `life_expectancy`: `{ horizon_hours, observed_survival_pct, sample_size, since, basis, note }`.
-It is `null` when we do not have enough similar tokens yet (threshold OPEN, proposal 30).
+## Check card (src/city/check.ts)
+- Sources: pool data (`/onchain/networks/solana/pools/{pool}`), token info (`/tokens/{mint}/info`: mint and freeze authority, holder count, top-10 share), top holders (`/tokens/{mint}/top_holders?holders=10`), and `/insights?coin_id=` only for tokens CoinGecko lists as coins.
+- `mint_authority` / `freeze_authority` are `"revoked" | "active" | "unknown"` (settles OPEN 7). CoinGecko's `"no"` means revoked. When CoinGecko does not say, the mint account is read on-chain (`authority_source: "chain"`).
+- Verdict per the rules below. `label` is `Sturdy` / `Watch` / `Fragile`. `reasons` lists the most serious first. Unknown authorities give `caution`, never `pass`. Stocks are view-only (`blocked`).
+- Cached 5 min per building (insights 30 min). A card built while CoinGecko was failing is not cached. 404 for an unknown building, 503 when over the credit budget with nothing cached.
+- `life_expectancy` is `null` until the survival store fills it: `{ horizon_hours, observed_survival_pct, sample_size, since, basis, note }`, shown only above a minimum sample (threshold OPEN, proposal 30).
 
 ## Watch and push
 - Watching a building needs no wallet or holdings. Alerts go to holders and watchers.
@@ -83,4 +86,4 @@ It is `null` when we do not have enough similar tokens yet (threshold OPEN, prop
 4. Minimum sample size before showing life expectancy.
 5. ~~Exit timings~~ Yes: `POST /v1/exit/timing`, read with `GET /v1/stats/usage`.
 6. ~~`/v1/block/:wallet` shape~~ Decided (Seat C): see `block.json`. Holdings from CoinGecko wallet balances + PnL, mapped to the token's deepest building; `watched` lists watched buildings not already held; `seeker` has the .skr name and Genesis Token badge. Cached 60 s per wallet.
-7. In the check card, does `null` mean "revoked" for mint and freeze authority?
+7. ~~`null` for authorities~~ Decided: `"revoked" | "active" | "unknown"` strings.

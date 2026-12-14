@@ -1,6 +1,6 @@
 {
   "generated_at": "2026-12-09T20:00:00Z",
-  "attribution": "Data by CoinGecko API",
+  "attribution": "Powered by CoinGecko API",
   "districts": [
     {"id": "downtown", "label": "Downtown"},
     {"id": "stocks", "label": "Stock District"},
