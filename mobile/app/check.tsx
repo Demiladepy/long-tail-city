@@ -3,6 +3,7 @@ import { radius, spacing } from '@theme'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { API_URL } from '@/features/city/city-data'
 import { AttributionPlaque } from '@/components/attribution-plaque'
 import { checkFacts, holderLine, lifeLine, useCheckCard, VERDICT_SHAPE } from '@/features/city/check-card'
 import { BuildingActions } from '@/features/wallet/building-actions'
@@ -39,7 +40,15 @@ export default function CheckScreen() {
           <WalletButton label="Close" tone="quiet" onPress={() => router.back()} />
         </View>
 
-        {c?.source === 'mock' && <Notice text="Mock data: the server has no CoinGecko key yet. These numbers are not real." />}
+        {c?.source === 'mock' && (
+          <Notice
+            text={
+              API_URL
+                ? 'Mock data: the server has no CoinGecko key yet. These numbers are not real.'
+                : 'Demo data: a sample check card from the contract mocks. These numbers are not real.'
+            }
+          />
+        )}
         {card.isLoading && <Notice text="Checking this building…" />}
         {card.error && <Notice tone="error" text={(card.error as Error).message} />}
 

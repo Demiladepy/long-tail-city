@@ -10,6 +10,8 @@ export type AndroidHaptic =
 export const haptics = {
   graduatedOnBlock: 'CONFIRM',
   crackOnBlock: 'REJECT',
+  // The demo script's "collapses with a haptic pulse": only for a building on your own block.
+  collapseOnBlock: 'REJECT',
   transactionFailed: 'REJECT',
   swipeThresholdPassed: 'GESTURE_THRESHOLD_ACTIVATE',
   timelineTick: 'SEGMENT_FREQUENT_TICK',
