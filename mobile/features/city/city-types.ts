@@ -41,8 +41,9 @@ export interface Tombstone {
   lived_seconds: number
   peak_liquidity_usd: number
   collapsed_at: string
-  tx: string
-  remover: string
+  // Null when the collapse was confirmed by the reserve floor and no remove event was found.
+  tx: string | null
+  remover: string | null
 }
 
 export interface CitySnapshot {

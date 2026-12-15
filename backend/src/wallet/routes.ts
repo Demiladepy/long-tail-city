@@ -198,7 +198,8 @@ export async function registerWallet(app: FastifyInstance, opts: WalletOptions =
     const { request_id, signed_transaction } = (req.body ?? {}) as Record<string, unknown>;
     try {
       const out = await flag.submit(String(request_id ?? ""), String(signed_transaction ?? ""));
-      if (out.status !== "failed") store.addFlag({ wallet: out.wallet, building_id: out.building_id, signature: out.signature, at: new Date().toISOString() });
+      const test = req.headers["x-ltc-smoke"] === "1";
+      if (out.status !== "failed") store.addFlag({ wallet: out.wallet, building_id: out.building_id, signature: out.signature, at: new Date().toISOString(), ...(test ? { test } : {}) });
       return out;
     } catch (e) {
       return fail(reply, e);

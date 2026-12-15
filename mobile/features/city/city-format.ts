@@ -32,3 +32,19 @@ export function formatAgo(ms: number) {
   if (minutes < 60) return `${minutes} min ago`
   return `${Math.round(minutes / 60)} h ago`
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** When a gravestone fell, in UTC so it matches the transaction. */
+export function fellAt(iso: string) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return 'time unknown'
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`
+}
+
+/** Evidence for a gravestone: the remove transaction, else the pool itself. */
+export function tombstoneLink(t: { id: string; tx: string | null }) {
+  if (t.tx) return { label: 'Transaction', url: `https://solscan.io/tx/${t.tx}` }
+  return { label: 'Pool', url: `https://solscan.io/account/${t.id.slice(t.id.indexOf(':') + 1)}` }
+}

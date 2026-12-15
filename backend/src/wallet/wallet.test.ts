@@ -309,6 +309,21 @@ await test("usage: alert-to-exit medians come from logged times and exclude test
   assert.equal(s.median_alert_to_exit_s, 21);
 });
 
+await test("usage: our own smoke runs are not counted as users", async () => {
+  const store = createStore(null);
+  store.register("dev-realuser1", "ExponentPushToken[a]", null, "");
+  store.watch("dev-realuser1", POOL);
+  store.register("smoke-device-1", "ExponentPushToken[smoke-not-real]", null, "");
+  store.watch("smoke-device-1", POOL);
+  store.addFlag({ wallet: "W1", building_id: POOL, signature: "S1", at: "" });
+  store.addFlag({ wallet: "W2", building_id: POOL, signature: "S2", at: "", test: true });
+  const s = usageStats(store.state());
+  assert.equal(s.devices, 1);
+  assert.equal(s.devices_with_push, 1);
+  assert.equal(s.watches, 1);
+  assert.equal(s.flags_planted, 1);
+});
+
 await test("watch: capped per device, and watching again un-mutes", () => {
   const store = createStore(null);
   store.register("dev-cap-0001", "ExponentPushToken[a]", null, "");

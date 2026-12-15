@@ -1,6 +1,6 @@
 import { radius } from '@theme'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { LayoutChangeEvent, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AttributionPlaque } from '@/components/attribution-plaque'
@@ -17,7 +17,7 @@ import { useCity } from './city-data'
 import { blockHaptics } from './city-motion'
 import { focusHandled, subscribeFocus } from './focus'
 import { CityState } from './city-types'
-import { formatAgo } from './city-format'
+import { fellAt, formatAgo, formatLifespan, formatUsd, tombstoneLink } from './city-format'
 import { CityScene } from './city-scene'
 import { DistrictId } from './city-types'
 
@@ -82,6 +82,8 @@ export function CityScreen() {
   }
 
   const counts = city ? lastHourCounts(city, now) : null
+  const selectedTomb =
+    selectedId && !city?.buildings[selectedId] ? (city?.tombstones.find((t) => t.id === selectedId) ?? null) : null
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
@@ -167,6 +169,22 @@ export function CityScreen() {
               </UiText>
             </View>
             <WalletButton label="Read" onPress={() => router.push('/obituary')} />
+          </View>
+        )}
+        {/* A tapped gravestone: when it fell, how long it lived, and the transaction that ended it. */}
+        {selectedTomb && (
+          <View style={styles.selected}>
+            <View style={styles.selectedText}>
+              <UiText variant="titleM" numberOfLines={1}>{`In memory of $${selectedTomb.symbol}`}</UiText>
+              <UiText variant="bodySmall" color={colors.textSecondary} numberOfLines={2}>
+                {`fell ${fellAt(selectedTomb.collapsed_at)} · lived ${formatLifespan(selectedTomb.lived_seconds)} · peak ${formatUsd(selectedTomb.peak_liquidity_usd)}`}
+              </UiText>
+            </View>
+            <WalletButton
+              label={tombstoneLink(selectedTomb).label}
+              tone="quiet"
+              onPress={() => void Linking.openURL(tombstoneLink(selectedTomb).url)}
+            />
           </View>
         )}
         {/* The tapped building: one plain fact, then its check card (verdict, life expectancy, Watch / Buy / Sell). */}

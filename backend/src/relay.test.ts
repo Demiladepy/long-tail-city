@@ -153,6 +153,22 @@ await test("collapsed pool stops being polled", async () => {
   assert.equal(h.state.paths.filter((p) => p.includes("/pools/multi/")).length, 0);
 });
 
+await test("a collapse by the reserve floor still carries its remove transaction", async () => {
+  const h = makeHarness();
+  await h.core.onNewToken({ type: "dex_new", token: "M9", symbol: null, pool: "P9", fromPool: null, ts: T0 });
+  h.state.pools.set("P9", pool("P9", "M9", 30_000));
+  await h.core.tick();
+  h.state.t = T0 + min(2);
+  h.state.pools.set("P9", pool("P9", "M9", 300)); // under the floor in one poll: no remove seen yet
+  h.state.events.set("P9", [removeEvent("TXOLD", h.state.t - 90_000, 100), removeEvent("TXPULL", h.state.t - 20_000, 29_700)]);
+  await h.core.tick();
+  const c = h.recorded.find((r) => r.kind === "detection" && (r.payload as { type: string }).type === "collapse");
+  assert.ok(c, "collapse recorded");
+  const t = (c!.payload as { tombstone: { tx: string | null; remover: string | null } }).tombstone;
+  assert.equal(t.tx, "TXPULL");
+  assert.equal(t.remover, "FAKE_REMOVER");
+});
+
 await test("hourly call budget stops polling", async () => {
   const h = makeHarness({ callsThisHour: () => 5000 });
   await h.core.onNewToken({ type: "dex_new", token: "M5", symbol: null, pool: "P5", fromPool: null, ts: T0 });
