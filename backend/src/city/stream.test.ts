@@ -5,6 +5,8 @@ import type { AddressInfo } from "node:net";
 import WebSocket from "ws";
 import type { Building, Tombstone } from "./city.js";
 import type { Detection } from "../detector.js";
+import type { RawPool } from "../adapter.js";
+import { createCity } from "./city.js";
 import { createStreamHub, diffSnapshots } from "./stream.js";
 
 let passed = 0;
@@ -140,6 +142,32 @@ await test("websocket: a collapse goes out only with its named tombstone; mock s
     assert.deepEqual(c.got[1], { type: "collapse", building_id: "solana:A", tombstone: named, ts: d.ts });
     c.ws.close();
   });
+});
+
+await test("sanity: a fake building does not rise, a normal one does", () => {
+  const fake = b("solana:BTC", { liquidity_usd: 39e12, mcap_usd: 1.7e18, trades_5m: 0 });
+  const ok = b("solana:OK", { liquidity_usd: 250_000, mcap_usd: 2_000_000, trades_5m: 12 });
+  const ev = diffSnapshots(map([b("solana:A")]), [b("solana:A"), fake, ok], T0 + 60_000).filter((e) => e.type === "rise");
+  assert.deepEqual(ev.map((e) => (e.type === "rise" ? e.building.id : "")), ["solana:OK"]);
+});
+
+await test("sanity: stream and snapshot agree on which buildings exist (city snapshots fed to the diff)", async () => {
+  const mk = (addr: string, a: Record<string, unknown> = {}): RawPool => ({
+    id: `solana_${addr}`,
+    attributes: { address: addr, name: "B / SOL", reserve_in_usd: "100000", fdv_usd: "1000000", base_token_price_usd: "1", transactions: { m5: { buys: 5, sells: 5 } }, ...a },
+    relationships: { base_token: { data: { id: `solana_M${addr}` } }, quote_token: { data: { id: "solana_So11111111111111111111111111111111111111112" } } },
+  });
+  let now = T0;
+  const city = createCity({ cg: async <T>() => ({ data: [] }) as T, now: () => now, callsThisHour: () => 0 });
+  city.onPool(mk("First"));
+  const before = city.snapshot().buildings;
+  now += 60_000;
+  city.onPool(mk("Fake", { reserve_in_usd: "39000000000000", fdv_usd: "1700000000000000000", transactions: { m5: { buys: 0, sells: 0 } } }));
+  city.onPool(mk("Real", { reserve_in_usd: "250000", transactions: { m5: { buys: 8, sells: 4 } } }));
+  const after = city.snapshot().buildings;
+  const risen = diffSnapshots(map(before), after, now).filter((e) => e.type === "rise").map((e) => (e.type === "rise" ? e.building.current_pool : ""));
+  assert.deepEqual(risen, ["Real"]);
+  assert.equal(after.some((x) => x.current_pool === "Fake"), false);
 });
 
 await test("websocket: other paths get 404; over the client limit is refused", async () => {

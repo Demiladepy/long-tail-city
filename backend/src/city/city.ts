@@ -7,6 +7,7 @@
 // No network or files in here: everything comes through deps, so it is tested offline.
 import { poolToSample, type RawPool } from "../adapter.js";
 import type { Detection } from "../detector.js";
+import { MAX_LIQUIDITY_USD, emptyTally, rejectReason } from "./sanity.js";
 
 export const ATTRIBUTION = "Powered by CoinGecko API";
 export const DISTRICTS = [
@@ -117,6 +118,8 @@ export function createCity(deps: CityDeps, cfg: Partial<CityConfig> = {}) {
   let lastDowntown = 0;
   let lastStocks = 0;
   let lastLive = 0;
+  let lastSanityLog = 0;
+  const SANITY_LOG_EVERY_MS = 10 * 60_000;
   const counts = { downtown: 0, stocks: 0, live: 0, errors: 0, skippedBudget: 0 };
 
   const overBudget = () => deps.callsThisHour() >= c.hourlyCallBudget;
@@ -176,8 +179,10 @@ export function createCity(deps: CityDeps, cfg: Partial<CityConfig> = {}) {
     for (const [addr, rec] of pools) if (rec.district === district && !k.has(addr)) pools.delete(addr);
   }
 
+  // The deepest pools on Solana are fake tokens with absurd liquidity. Cap the query server-side so they
+  // do not take the page slots that real Downtown pools need (the sanity filter alone would hide them after fetching).
   async function refreshDowntown() {
-    const got = await megafilter(`sort=reserve_in_usd_desc&reserve_in_usd_min=${c.downtownMinReserveUsd}`, c.downtownPages, "downtown");
+    const got = await megafilter(`sort=reserve_in_usd_desc&reserve_in_usd_min=${c.downtownMinReserveUsd}&reserve_in_usd_max=${MAX_LIQUIDITY_USD}`, c.downtownPages, "downtown");
     if (got.length) prune("downtown", got);
     counts.downtown++;
     lastDowntown = deps.now();
@@ -247,6 +252,23 @@ export function createCity(deps: CityDeps, cfg: Partial<CityConfig> = {}) {
     if (now - lastDowntown >= c.downtownEveryMs) await run("downtown", refreshDowntown);
     if (now - lastStocks >= c.stocksEveryMs) await run("stocks", refreshStocks);
     if (now - lastLive >= c.liveEveryMs) await run("live", refreshLive);
+    // Counts only: how many pools the sanity filter is hiding, per rule. First line comes after the first refresh.
+    if (now - lastSanityLog >= SANITY_LOG_EVERY_MS) {
+      lastSanityLog = now;
+      const t = sanityTally();
+      log(`sanity filter hiding ${Object.values(t).reduce((a, b) => a + b, 0)} pools: ${Object.entries(t).map(([k, v]) => `${k}=${v}`).join(" ")}`);
+    }
+  }
+
+  /** Pools currently held that the sanity filter hides, counted per rule. Counts only. */
+  function sanityTally() {
+    const t = emptyTally();
+    for (const [addr, rec] of pools) {
+      const b = building(addr, rec);
+      const r = b && rejectReason(b);
+      if (r) t[r]++;
+    }
+    return t;
   }
 
   function building(addr: string, rec: PoolRec): Building | null {
@@ -296,6 +318,8 @@ export function createCity(deps: CityDeps, cfg: Partial<CityConfig> = {}) {
     for (const [addr, rec] of pools) {
       const b = building(addr, rec);
       if (!b) continue;
+      // Implausible pools (fake tokens with absurd numbers) never enter the snapshot, so they cannot win a token's slot below.
+      if (rejectReason(b)) continue;
       // A collapsed building falls, stays a short while, then only its tombstone remains.
       const fell = collapsedAt.get(b.id);
       if (b.status === "collapsed" && fell != null && now - fell > c.collapsedShowMs) continue;
