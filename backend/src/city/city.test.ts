@@ -242,4 +242,75 @@ await test("tombstonesSince: only falls after the time, newest first", async () 
   assert.equal(city.tombstonesSince(0).length, 2);
 });
 
+const GARBAGE = { reserve_in_usd: "39000000000000", fdv_usd: "1700000000000000000", market_cap_usd: "1700000000000000000", transactions: { m5: { buys: 0, sells: 0 } } };
+
+await test("sanity: fake pools with absurd numbers stay out of the snapshot; normal and scaffolding pools stay in", async () => {
+  const { city } = setup({
+    megafilter: (u) =>
+      u.includes("rwa_stock")
+        ? { data: [] }
+        : {
+            data: [
+              pool("PoolBTC", "BtcMint", SOL, GARBAGE),
+              pool("PoolTrading", "FakeMint", SOL, { reserve_in_usd: "3000000000", fdv_usd: "9000000000" }), // over the cap even though it trades
+              pool("PoolOk", "OkMint", SOL, { reserve_in_usd: "250000", fdv_usd: "2000000", transactions: { m5: { buys: 8, sells: 4 } } }),
+            ],
+          },
+  });
+  await city.refreshDowntown();
+  city.onPool(pool("PoolCurve", "CurveMint", SOL, { reserve_in_usd: "1500", fdv_usd: "9000", transactions: { m5: { buys: 0, sells: 0 } }, launchpad_details: { completed: false, graduation_percentage: 12 } }));
+  const snap = city.snapshot();
+  assert.deepEqual(snap.buildings.map((b) => b.current_pool).sort(), ["PoolCurve", "PoolOk"]);
+  assert.equal(snap.buildings.find((b) => b.current_pool === "PoolCurve")?.status, "scaffolding");
+  assert.equal(snap.buildings.some((b) => b.liquidity_usd > 100_000_000), false);
+});
+
+await test("sanity: a fake pool of a token cannot take the token's slot from its real pool", async () => {
+  const { city } = setup({
+    megafilter: (u) =>
+      u.includes("rwa_stock")
+        ? { data: [] }
+        : { data: [pool("PoolFake", "SameMint", SOL, GARBAGE), pool("PoolReal", "SameMint", SOL, { reserve_in_usd: "80000" })] },
+  });
+  await city.refreshDowntown();
+  assert.deepEqual(city.snapshot().buildings.map((b) => b.current_pool), ["PoolReal"]);
+});
+
+await test("sanity: a pool whose refreshed numbers turn absurd leaves the snapshot", async () => {
+  const { city, advance } = setup({
+    megafilter: (u) => (u.includes("rwa_stock") ? { data: [] } : { data: [pool("D0", "M0", SOL)] }),
+    multi: () => ({ data: [pool("D0", "M0", SOL, GARBAGE)] }),
+  });
+  await city.refreshDowntown();
+  assert.equal(city.snapshot().buildings.length, 1);
+  advance(1000);
+  await city.refreshLive();
+  assert.equal(city.snapshot().buildings.length, 0);
+});
+
+await test("sanity: counts per rule are logged after the first refresh and every 10 minutes, counts only", async () => {
+  const lines: string[] = [];
+  let t = Date.parse("2026-12-13T12:00:00Z");
+  const city = createCity(
+    {
+      cg: async <T>(url: string) => (url.includes("megafilter") && !url.includes("rwa_stock") ? ({ data: [pool("PoolBTC", "BtcMint", SOL, GARBAGE), pool("PoolOk", "OkMint", SOL)] } as T) : ({ data: [] } as T)),
+      now: () => t,
+      callsThisHour: () => 0,
+      log: (m) => lines.push(m),
+    },
+    { hourlyCallBudget: 100 },
+  );
+  await city.tick();
+  const sanity = () => lines.filter((l) => l.startsWith("sanity filter"));
+  assert.equal(sanity().length, 1);
+  assert.match(sanity()[0], /hiding 1 pools: liquidity_cap=1 mcap_cap=0 mcap_to_liquidity=0 deep_but_no_trades=0/);
+  assert.equal(/BtcMint|PoolBTC/.test(sanity()[0]), false, "no names or addresses in the log");
+  t += 5 * 60_000;
+  await city.tick();
+  assert.equal(sanity().length, 1, "not again before 10 minutes");
+  t += 5 * 60_000;
+  await city.tick();
+  assert.equal(sanity().length, 2);
+});
+
 console.log(`\n${passed} city tests passed`);

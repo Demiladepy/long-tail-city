@@ -8,6 +8,7 @@ import type { Duplex } from "node:stream";
 import { WebSocketServer, WebSocket } from "ws";
 import type { Building, Tombstone } from "./city.js";
 import type { Detection } from "../detector.js";
+import { isPlausiblePool } from "./sanity.js";
 
 export type StreamEvent =
   | { type: "trades"; building_id: string; count: number; ts: string }
@@ -35,6 +36,8 @@ export function diffSnapshots(prev: Map<string, Building> | null, next: Building
   for (const b of next) {
     const old = prev.get(b.id);
     if (!old) {
+      // The stream never announces what the snapshot hides (same rule, same numbers).
+      if (!isPlausiblePool(b)) continue;
       out.push({ type: "rise", building: b, ts });
       continue;
     }
