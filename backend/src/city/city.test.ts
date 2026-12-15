@@ -76,6 +76,7 @@ await test("downtown: megafilter for Solana by liquidity, with token names; one 
   assert.equal(u.searchParams.get("networks"), "solana");
   assert.equal(u.searchParams.get("sort"), "reserve_in_usd_desc");
   assert.equal(u.searchParams.get("reserve_in_usd_min"), "50000");
+  assert.equal(u.searchParams.get("reserve_in_usd_max"), "100000000", "fake mega-pools are excluded by the query, not only hidden afterwards");
   assert.equal(u.searchParams.get("include"), "base_token,quote_token");
   const b = city.snapshot().buildings[0];
   assert.equal(b.id, "solana:PoolBonk");

@@ -7,7 +7,7 @@
 // No network or files in here: everything comes through deps, so it is tested offline.
 import { poolToSample, type RawPool } from "../adapter.js";
 import type { Detection } from "../detector.js";
-import { emptyTally, rejectReason } from "./sanity.js";
+import { MAX_LIQUIDITY_USD, emptyTally, rejectReason } from "./sanity.js";
 
 export const ATTRIBUTION = "Powered by CoinGecko API";
 export const DISTRICTS = [
@@ -179,8 +179,10 @@ export function createCity(deps: CityDeps, cfg: Partial<CityConfig> = {}) {
     for (const [addr, rec] of pools) if (rec.district === district && !k.has(addr)) pools.delete(addr);
   }
 
+  // The deepest pools on Solana are fake tokens with absurd liquidity. Cap the query server-side so they
+  // do not take the page slots that real Downtown pools need (the sanity filter alone would hide them after fetching).
   async function refreshDowntown() {
-    const got = await megafilter(`sort=reserve_in_usd_desc&reserve_in_usd_min=${c.downtownMinReserveUsd}`, c.downtownPages, "downtown");
+    const got = await megafilter(`sort=reserve_in_usd_desc&reserve_in_usd_min=${c.downtownMinReserveUsd}&reserve_in_usd_max=${MAX_LIQUIDITY_USD}`, c.downtownPages, "downtown");
     if (got.length) prune("downtown", got);
     counts.downtown++;
     lastDowntown = deps.now();
