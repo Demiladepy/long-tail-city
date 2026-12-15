@@ -459,6 +459,11 @@ function paintGraveyard(canvas: SkCanvas, layout: DistrictLayout, tombstones: Pa
     const slab = fill(palette.granite)
     canvas.drawCircle(x, y - h + r, r, slab)
     canvas.drawRect(Skia.XYWHRect(x - r, y - h + r, w, h - r), slab)
+    // An inscription and a ground line, so it reads as a gravestone at any zoom.
+    const mark = stroke(palette.streetSlate, 1.2, 0.7)
+    canvas.drawLine(x - 5, y - h + 10, x + 5, y - h + 10, mark)
+    canvas.drawLine(x - 3.5, y - h + 14, x + 3.5, y - h + 14, mark)
+    canvas.drawLine(x - r - 3, y, x + r + 3, y, stroke(palette.skyInk, 1.5, 0.45))
     if (t.selected) {
       const outline = stroke(focusColor, 1.5)
       canvas.drawCircle(x, y - h + r, r + 2, outline)
