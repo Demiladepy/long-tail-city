@@ -63,7 +63,11 @@ describe('event animations', () => {
   })
 
   it('a resync keeps a recent fall but forgets old ones', () => {
-    const collapse = { ...byType('collapse'), building_id: 'solana:MOCKPOOL1', ts: new Date().toISOString() } as StreamEvent
+    const collapse = {
+      ...byType('collapse'),
+      building_id: 'solana:MOCKPOOL1',
+      ts: new Date().toISOString(),
+    } as StreamEvent
     const city = applyEvent(cityFromSnapshot(snapshot), collapse)
     expect(resyncFromSnapshot(city, snapshot).falling['solana:MOCKPOOL1']).toBeDefined()
     const old = { ...city, fell: { ...city.fell, 'solana:MOCKPOOL1': '2026-01-01T00:00:00Z' } }

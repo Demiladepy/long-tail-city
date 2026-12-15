@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Long Tail City",
-    "slug": "long-tail-city",
+    "slug": "demilade43-45",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -17,7 +17,9 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "predictiveBackGestureEnabled": false,
       "package": "com.longtailcity.app"
     },
@@ -60,6 +62,12 @@
       "reactCompiler": true,
       "typedRoutes": true
     },
-    "backgroundColor": "#0B1020"
+    "backgroundColor": "#0B1020",
+    "extra": {
+      "eas": {
+        "projectId": "120973ef-33b6-4dae-8e0c-ad2b52fecde3"
+      }
+    },
+    "owner": "ayekudemilade43s-team"
   }
 }

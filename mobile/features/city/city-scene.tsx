@@ -1,5 +1,5 @@
 import { radius } from '@theme'
-import { Canvas, createPicture, Group, Picture } from '@shopify/react-native-skia'
+import { Canvas, createPicture, Group, Picture, useFont } from '@shopify/react-native-skia'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import {
@@ -34,7 +34,7 @@ import {
   stableLayoutBuildings,
   StableLayoutState,
 } from './city-layout'
-import { paintBuilding, paintCity } from './city-painter'
+import { buildingLabel, PaintedBuilding, paintBuilding, cityPicture, paintLabel } from './city-painter'
 import { animatingIds, anyAnimating, buildingMotion, isBuried } from './city-motion'
 import { Building, CityState, DistrictId } from './city-types'
 import { isUsMarketOpen } from './market-hours'
@@ -66,6 +66,9 @@ export interface CitySceneProps {
   /** Fly the camera to this building; a new nonce flies again. */
   focus?: { id: string; nonce: number } | null
 }
+
+const LABEL_FONT = require('@expo-google-fonts/ibm-plex-sans/600SemiBold/IBMPlexSans_600SemiBold.ttf')
+const LABEL_SIZE = 9.5
 
 // Recording a district of a few hundred buildings takes long enough to stall
 // the JS thread, so big districts redraw their lights at most every 5 s.
@@ -155,6 +158,7 @@ function CitySceneFrame({
 }: CitySceneProps & { animNow: number; animKey: string }) {
   const { colors } = useTheme()
   const reduceMotion = useReducedMotion()
+  const font = useFont(LABEL_FONT, LABEL_SIZE)
 
   // Fallen buildings stay in place while they fall and lie as rubble, then only the tombstone remains.
   const fallingKey = Object.keys(city.falling)
@@ -185,25 +189,23 @@ function CitySceneFrame({
     const moving = new Set(animKey ? animKey.split(',') : [])
     const painted = drawOrder(layout.buildings)
       .filter((placed) => !moving.has(placed.id))
-      .map((placed) => {
+      .map((placed): PaintedBuilding => {
         const building = get(placed.id)
         return {
           placed,
           state: visualState(building, city, nowMs),
           light: lightLevel(building, city, nowMs),
           district: building.district,
+          label: buildingLabel(building.symbol),
           stockMarketOpen,
           selected: placed.id === selectedId,
           bondingPct: building.bonding_pct ?? null,
         }
       })
     const tombstones = layout.tombstones.map((placed) => ({ placed, selected: placed.id === selectedId }))
-    return createPicture(
-      (canvas) => paintCity(canvas, { layout, buildings: painted, tombstones, focusColor: colors.focus }),
-      { width: layout.width, height: layout.height },
-    )
+    return cityPicture({ layout, buildings: painted, tombstones, focusColor: colors.focus, font })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, city, nowMs, selectedId, colors.focus, animKey])
+  }, [layout, city, nowMs, selectedId, colors.focus, animKey, font])
 
   // Moving buildings, plus anything drawn in front of them, on top, at animation pace.
   const overlay = useMemo(() => {
@@ -214,7 +216,7 @@ function CitySceneFrame({
       l: p.x - p.w - 8,
       r: p.x + p.d + 8,
       t: p.y - p.h - 40,
-      b: p.y + 8,
+      b: p.y + 16,
     })
     const movingBoxes = ordered.filter((p) => moving.has(p.id)).map(boxes)
     if (movingBoxes.length === 0) return null
@@ -231,26 +233,25 @@ function CitySceneFrame({
         for (const placed of items) {
           const building = get(placed.id)
           if (!building) continue
-          paintBuilding(
-            canvas,
-            {
-              placed,
-              state: visualState(building, city, animNow),
-              light: lightLevel(building, city, animNow),
-              district: building.district,
-              stockMarketOpen,
-              selected: placed.id === selectedId,
-              bondingPct: building.bonding_pct ?? null,
-              motion: buildingMotion(placed.id, city, animNow, reduceMotion),
-            },
-            colors.focus,
-          )
+          const item: PaintedBuilding = {
+            placed,
+            state: visualState(building, city, animNow),
+            light: lightLevel(building, city, animNow),
+            district: building.district,
+            label: buildingLabel(building.symbol),
+            stockMarketOpen,
+            selected: placed.id === selectedId,
+            bondingPct: building.bonding_pct ?? null,
+            motion: buildingMotion(placed.id, city, animNow, reduceMotion),
+          }
+          paintBuilding(canvas, item, colors.focus)
+          paintLabel(canvas, item, font)
         }
       },
       { width: layout.width, height: layout.height },
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [animKey, animNow, layout, city, selectedId, colors.focus, reduceMotion])
+  }, [animKey, animNow, layout, city, selectedId, colors.focus, reduceMotion, font])
 
   // --- Zoom and pan state (UI thread) ---
   const viewport = useMemo<Viewport>(

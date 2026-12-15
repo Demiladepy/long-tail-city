@@ -32,7 +32,14 @@ describe('stream messages', () => {
 
 describe('connectCityStream', () => {
   function harness() {
-    const sockets: { onopen: null; onmessage: ((e: { data: unknown }) => void) | null; onclose: (() => void) | null; onerror: null; close: () => void; closed: boolean }[] = []
+    const sockets: {
+      onopen: null
+      onmessage: ((e: { data: unknown }) => void) | null
+      onclose: (() => void) | null
+      onerror: null
+      close: () => void
+      closed: boolean
+    }[] = []
     const timers: { f: () => void; ms: number }[] = []
     const got: StreamEvent[] = []
     const hellos: boolean[] = []

@@ -50,7 +50,7 @@ const city = createCity(
   },
   {
     hourlyCallBudget: Number(process.env.HOURLY_CALL_BUDGET ?? 1500),
-    downtownPages: Number(process.env.DOWNTOWN_PAGES ?? 5),
+    downtownPages: Number(process.env.DOWNTOWN_PAGES ?? 8),
   },
 );
 await city.load();

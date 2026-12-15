@@ -63,10 +63,10 @@ function setup(routes: { megafilter?: (url: string) => { data: RawPool[]; includ
   return { city, calls, statuses, ids, saved, advance: (ms: number) => (t += ms), setCalls: (n: number) => (callsThisHour = n) };
 }
 
-await test("downtown: megafilter for Solana by liquidity, with token names; one building per pool", async () => {
+await test("downtown: megafilter for Solana by 24h volume, with token names; one building per pool", async () => {
   const { city, calls } = setup({
     megafilter: (u) =>
-      u.includes("reserve_in_usd_desc") && !u.includes("rwa_stock")
+      u.includes("h24_volume_usd_desc") && !u.includes("rwa_stock")
         ? { data: [pool("PoolBonk", "BonkMint", SOL, { reserve_in_usd: "2500000" })], included: [inc("BonkMint", "BONK", "Bonk")] }
         : { data: [] },
   });
@@ -74,7 +74,7 @@ await test("downtown: megafilter for Solana by liquidity, with token names; one 
   const u = new URL("https://x" + calls[0]);
   assert.equal(u.pathname, "/onchain/pools/megafilter");
   assert.equal(u.searchParams.get("networks"), "solana");
-  assert.equal(u.searchParams.get("sort"), "reserve_in_usd_desc");
+  assert.equal(u.searchParams.get("sort"), "h24_volume_usd_desc");
   assert.equal(u.searchParams.get("reserve_in_usd_min"), "50000");
   assert.equal(u.searchParams.get("reserve_in_usd_max"), "100000000", "fake mega-pools are excluded by the query, not only hidden afterwards");
   assert.equal(u.searchParams.get("include"), "base_token,quote_token");
@@ -264,6 +264,22 @@ await test("sanity: fake pools with absurd numbers stay out of the snapshot; nor
   assert.deepEqual(snap.buildings.map((b) => b.current_pool).sort(), ["PoolCurve", "PoolOk"]);
   assert.equal(snap.buildings.find((b) => b.current_pool === "PoolCurve")?.status, "scaffolding");
   assert.equal(snap.buildings.some((b) => b.liquidity_usd > 100_000_000), false);
+});
+
+await test("sanity: pools that only hold their own supply (the 15 Dec Downtown) are hidden, a deep real pool stays", async () => {
+  const { city } = setup({
+    megafilter: (u) =>
+      u.includes("rwa_stock")
+        ? { data: [] }
+        : {
+            data: [
+              pool("PoolAce", "AceMint", SOL, { reserve_in_usd: "91697200", fdv_usd: "91708335", transactions: { m5: { buys: 3, sells: 1 } } }),
+              pool("PoolDeep", "DeepMint", SOL, { reserve_in_usd: "12000000", fdv_usd: "900000000" }),
+            ],
+          },
+  });
+  await city.refreshDowntown();
+  assert.deepEqual(city.snapshot().buildings.map((b) => b.current_pool), ["PoolDeep"]);
 });
 
 await test("sanity: a fake pool of a token cannot take the token's slot from its real pool", async () => {

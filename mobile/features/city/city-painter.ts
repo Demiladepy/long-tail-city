@@ -1,5 +1,15 @@
 import { BuildingState, buildingFaces, buildingStates, motion, palette } from '@theme'
-import { PaintStyle, SkCanvas, Skia, SkPaint, StrokeCap, TileMode } from '@shopify/react-native-skia'
+import {
+  createPicture,
+  PaintStyle,
+  SkCanvas,
+  SkFont,
+  Skia,
+  SkPaint,
+  SkPicture,
+  StrokeCap,
+  TileMode,
+} from '@shopify/react-native-skia'
 import { CRACK_PATHS } from './crack-paths'
 import { DistrictLayout, hash01, PlacedBuilding, PlacedTombstone, roofPoint } from './city-layout'
 import { BuildingMotion, easeOut } from './city-motion'
@@ -14,6 +24,8 @@ export interface PaintedBuilding {
   // Share of windows lit, 0 to 1.
   light: number
   district: string
+  /** Short name under the building; null draws none. */
+  label: string | null
   stockMarketOpen: boolean
   selected: boolean
   /** Share of the bonding curve filled, 0 to 100, for scaffolding on a launchpad. */
@@ -32,6 +44,7 @@ export interface PaintInput {
   buildings: PaintedBuilding[]
   tombstones: PaintedTombstone[]
   focusColor: string
+  font: SkFont | null
 }
 
 const paints = new Map<string, SkPaint>()
@@ -71,12 +84,106 @@ function quad(canvas: SkCanvas, pts: number[], paint: SkPaint) {
   canvas.drawPath(path.detach(), paint)
 }
 
-export function paintCity(canvas: SkCanvas, input: PaintInput) {
+// The last picture drawn. When nothing visible changed, the same picture goes back to the
+// canvas and nothing is redrawn at all.
+let last: { key: string; layout: DistrictLayout; picture: SkPicture } | null = null
+
+export function cityPicture(input: PaintInput): SkPicture {
+  const { layout } = input
+  const key = [
+    input.focusColor,
+    input.font ? 1 : 0,
+    ...input.buildings.map(buildingKey),
+    ...input.tombstones.map((t) => `${t.placed.id}${t.selected}`),
+  ].join(';')
+  if (last?.key === key && last.layout === layout) return last.picture
+  const picture = createPicture((canvas) => paintCity(canvas, input), { width: layout.width, height: layout.height })
+  last = { key, layout, picture }
+  return picture
+}
+
+function paintCity(canvas: SkCanvas, input: PaintInput) {
   const { layout } = input
   canvas.drawColor(Skia.Color(palette.skyInk))
   paintHorizon(canvas, layout)
   if (layout.hill) paintGraveyard(canvas, layout, input.tombstones, input.focusColor)
-  for (const b of input.buildings) paintBuilding(canvas, b, input.focusColor)
+  for (const b of input.buildings) canvas.drawPicture(buildingPicture(b, input.focusColor))
+  // Names last, so a building in front never covers the name of the one behind it.
+  for (const b of input.buildings) paintLabel(canvas, b, input.font)
+}
+
+// --- Picture cache ---------------------------------------------------------
+// Drawing a building means hashing and placing every window, far too slow to repeat for a
+// whole district on each update. Each still building is recorded once and replayed until
+// something visible about it changes.
+const LIGHT_STEPS = 12
+const MAX_CACHED = 2500
+const pictures = new Map<string, SkPicture>()
+
+/** Light in steps, so a slow fade changes the drawing a few times and not on every tick. */
+export const lightStep = (light: number) => Math.round(light * LIGHT_STEPS) / LIGHT_STEPS
+
+export function buildingKey(b: PaintedBuilding) {
+  const p = b.placed
+  return [
+    p.id,
+    p.x,
+    p.y,
+    p.w,
+    p.d,
+    p.h,
+    b.state,
+    lightStep(b.light),
+    b.selected ? 1 : 0,
+    b.district,
+    b.district === 'stocks' && b.stockMarketOpen ? 1 : 0,
+    b.bondingPct == null ? '' : Math.round(b.bondingPct),
+    b.label ?? '',
+  ].join('|')
+}
+
+function buildingPicture(b: PaintedBuilding, focusColor: string) {
+  const key = `${buildingKey(b)}|${focusColor}`
+  let picture = pictures.get(key)
+  if (picture)
+    pictures.delete(key) // put back below, so the oldest entry is the least used
+  else {
+    const { x, y, w, d, h } = b.placed
+    picture = createPicture(
+      (canvas) => {
+        paintBuilding(canvas, { ...b, light: lightStep(b.light) }, focusColor)
+      },
+      Skia.XYWHRect(x - w - 60, y - h - 90, w + d + 120, h + 130),
+    )
+  }
+  pictures.set(key, picture)
+  if (pictures.size > MAX_CACHED) pictures.delete(pictures.keys().next().value!)
+  return picture
+}
+
+const MAX_LABEL = 9
+/** Token symbols are untrusted text: plain characters only, and short. */
+export function buildingLabel(symbol: string): string | null {
+  const clean = symbol.replace(/[^\x21-\x7e ]/g, '').trim()
+  if (!clean || clean === '?') return null
+  return clean.length > MAX_LABEL ? `${clean.slice(0, MAX_LABEL - 1)}…` : clean
+}
+
+export function paintLabel(canvas: SkCanvas, b: PaintedBuilding, font: SkFont | null) {
+  if (!font || !b.label || b.state === 'collapsed' || b.state === 'tombstone') return
+  const { x, y, w, d } = b.placed
+  // Cut to the building's own width, so neighbours' names never run into each other.
+  const room = w + d + 8
+  let text = b.label
+  let width = font.measureText(text).width
+  for (let n = text.length - 1; width > room && n > 1; n--) {
+    text = `${b.label.replace('…', '').slice(0, n)}…`
+    width = font.measureText(text).width
+  }
+  const color = b.state === 'cracking' ? palette.signalCoral : palette.paper
+  const left = x + (d - w) / 2 - width / 2
+  canvas.drawRRect(Skia.RRectXY(Skia.XYWHRect(left - 3, y + 2, width + 6, 13), 3, 3), fill(palette.skyInk, 0.8))
+  canvas.drawText(text, left, y + 12, fill(color, b.selected ? 1 : 0.85), font)
 }
 
 // The only place the Solana gradient appears: a faint band on the horizon.
@@ -142,6 +249,10 @@ function paintBuildingStill(canvas: SkCanvas, b: PaintedBuilding, focusColor: st
   quad(canvas, [x, y, rx, ry, rx, ry - h, x, y - h], fill(token.faces.right))
   quad(canvas, [lx, ly - h, x, y - h, rx, ry - h, x - w + d, y - w / 2 - d / 2 - h], fill(token.faces.top))
 
+  // A lit roof line: the silhouette reads against the night sky.
+  canvas.drawLine(lx, ly - h, x, y - h, stroke(palette.fog, 1, 0.55))
+  canvas.drawLine(x, y - h, rx, ry - h, stroke(palette.fog, 1, 0.55))
+
   paintWindows(canvas, b, [lx, ly], [x, y], 0)
   paintWindows(canvas, b, [x, y], [rx, ry], 1)
 
@@ -176,10 +287,10 @@ function paintBuildingStill(canvas: SkCanvas, b: PaintedBuilding, focusColor: st
 function paintWindows(canvas: SkCanvas, b: PaintedBuilding, from: number[], to: number[], face: number) {
   const { w, d, h, id } = b.placed
   const len = face === 0 ? w : d
-  // Alive is quiet: no lit windows, just a couple of dim ones.
+  // Alive is quiet: no lit windows, only dim ones.
   const light = b.state === 'alive' ? 0 : b.light
-  const cols = Math.max(2, Math.round(len / 7))
-  const rows = Math.max(3, Math.floor((h - 8) / 9))
+  const cols = Math.max(2, Math.round(len / 9))
+  const rows = Math.max(3, Math.floor((h - 8) / 12))
   const du = 1 / cols
   const ww = du * 0.5
   const rowH = (h - 8) / rows
@@ -204,7 +315,7 @@ function paintWindows(canvas: SkCanvas, b: PaintedBuilding, from: number[], to: 
       let color: string = buildingFaces.windowDark
       if (fromTop >= darkRows && canLight) {
         if (seed < 0.05 + light * 0.95) color = litColor
-        else if (seed > 0.93) color = buildingFaces.windowDim
+        else if (seed > 0.7) color = buildingFaces.windowDim
       }
       const u0 = c * du + (du - ww) / 2
       const u1 = u0 + ww
@@ -257,6 +368,9 @@ function paintScaffolding(
     ly = y - w / 2
   const rx = x + d,
     ry = y - d / 2
+  // Netting between the poles: an unfinished building still reads as a solid shape.
+  quad(canvas, [lx, ly, x, y, x, y - h, lx, ly - h], fill(buildingFaces.left, 0.55 * a))
+  quad(canvas, [x, y, rx, ry, rx, ry - h, x, y - h], fill(buildingFaces.right, 0.55 * a))
   // Uprights and top edges.
   canvas.drawLine(lx, ly, lx, ly - h, line)
   canvas.drawLine(x, y, x, y - h, line)

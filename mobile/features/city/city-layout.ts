@@ -29,7 +29,7 @@ export interface DistrictLayout {
 }
 
 const SIDE_MARGIN = 16
-const GAP = 10
+const GAP = 14
 // Space above the tallest roof for beacons, cranes and the callout.
 const ROOF_ROOM = 90
 
@@ -57,8 +57,8 @@ function lerpLog(value: number, lo: number, hi: number, outLo: number, outHi: nu
 // city, so a building means the same thing in every district.
 export function buildingSize(building: Building, maxHeight: number) {
   const wonk = Math.round(hash01(building.id) * 4) - 2
-  const h = Math.round(lerpLog(building.mcap_usd, 4, 10, 34, maxHeight)) + wonk
-  const w = Math.round(lerpLog(building.liquidity_usd, 3, 8, 12, 30))
+  const h = Math.round(lerpLog(building.mcap_usd, 3, 9.5, 44, maxHeight)) + wonk
+  const w = Math.round(lerpLog(building.liquidity_usd, 2.5, 7.5, 17, 36))
   return { w, d: Math.round(w * 0.8), h }
 }
 
@@ -66,14 +66,14 @@ export function buildingSize(building: Building, maxHeight: number) {
 // rows that fit the screen. A big one gets more rows (roughly a square city)
 // and is explored with pinch-zoom and pan.
 const SMALL_DISTRICT = 12
-const ROW_SPACING = 70
+const ROW_SPACING = 104 // room for a name under each building
 
 export function rowCount(n: number) {
   return n <= SMALL_DISTRICT ? 2 : Math.ceil(Math.sqrt(n / 2.5))
 }
 
 export function layoutBuildings(buildings: Building[], viewWidth: number, viewHeight: number): DistrictLayout {
-  const groundBack = Math.round(viewHeight * 0.66)
+  let groundBack = Math.round(viewHeight * 0.66)
   const rowsTotal = rowCount(buildings.length)
   const spacing = rowsTotal <= 2 ? Math.round(viewHeight * 0.24) : ROW_SPACING
   // In a big city, cap towers relative to the row gap so back rows stay visible.
@@ -81,6 +81,12 @@ export function layoutBuildings(buildings: Building[], viewWidth: number, viewHe
     60,
     rowsTotal <= 2 ? groundBack - ROOF_ROOM : Math.min(groundBack - ROOF_ROOM, spacing * 2.6),
   )
+
+  // Many rows of low buildings start near the top instead of under a third of a screen of empty sky.
+  if (rowsTotal > 2) {
+    const tallest = Math.max(...buildings.map((b) => buildingSize(b, maxHeight).h))
+    groundBack = Math.min(groundBack, tallest + ROOF_ROOM)
+  }
 
   const sorted = [...buildings].sort((a, b) => b.mcap_usd - a.mcap_usd)
   const perRow = Math.max(1, Math.ceil(sorted.length / rowsTotal))
@@ -155,7 +161,7 @@ export function hitTest(layout: DistrictLayout, px: number, py: number): string 
   for (let i = ordered.length - 1; i >= 0; i--) {
     const b = ordered[i]
     const top = b.y - b.h - (b.w + b.d) / 2 - 12
-    if (px >= b.x - b.w - 4 && px <= b.x + b.d + 4 && py >= top && py <= b.y + 4) return b.id
+    if (px >= b.x - b.w - 4 && px <= b.x + b.d + 4 && py >= top && py <= b.y + 14) return b.id
   }
   return null
 }

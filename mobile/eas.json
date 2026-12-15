@@ -14,19 +14,21 @@
     "preview": {
       "distribution": "internal",
       "android": {
-        "buildType": "apk"
+        "gradleCommand": ":app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-parallel --max-workers=2"
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://long-tail-city-api.fly.dev"
-      }
+      },
+      "environment": "preview"
     },
     "production": {
       "android": {
-        "buildType": "apk"
+        "gradleCommand": ":app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-parallel --max-workers=2"
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://long-tail-city-api.fly.dev"
-      }
+      },
+      "environment": "production"
     }
   }
 }

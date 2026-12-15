@@ -1,6 +1,5 @@
 import { palette } from './colors';
 
-// TODO: add the official CoinGecko logo from their brand kit.
 export const attribution = {
   text: 'Powered by CoinGecko API',
   url: 'https://www.coingecko.com/en/api',
