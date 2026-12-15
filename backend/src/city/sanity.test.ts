@@ -5,6 +5,7 @@ import {
   MAX_LIQUIDITY_USD,
   MAX_MCAP_TO_LIQUIDITY,
   MAX_MCAP_USD,
+  OWN_SUPPLY_MIN_LIQUIDITY_USD,
   isPlausiblePool,
   rejectReason,
 } from "./sanity.js";
@@ -17,7 +18,7 @@ function test(name: string, fn: () => void) {
 }
 
 test("liquidity cap: at the cap is fine, above it is rejected", () => {
-  assert.equal(rejectReason({ liquidity_usd: MAX_LIQUIDITY_USD, mcap_usd: 1e6, trades_5m: 5 }), null);
+  assert.equal(rejectReason({ liquidity_usd: MAX_LIQUIDITY_USD, mcap_usd: 1e9, trades_5m: 5 }), null);
   assert.equal(rejectReason({ liquidity_usd: MAX_LIQUIDITY_USD + 1, mcap_usd: 1e6, trades_5m: 5 }), "liquidity_cap");
 });
 
@@ -36,17 +37,25 @@ test("mcap to liquidity: exactly the ratio is fine, above it is rejected; needs 
 });
 
 test("deep but no trades: below the depth is fine, at the depth with zero trades is rejected, with trades is fine", () => {
-  assert.equal(rejectReason({ liquidity_usd: DEAD_POOL_MIN_LIQUIDITY_USD - 1, mcap_usd: 1e7, trades_5m: 0 }), null);
-  assert.equal(rejectReason({ liquidity_usd: DEAD_POOL_MIN_LIQUIDITY_USD, mcap_usd: 1e7, trades_5m: 0 }), "deep_but_no_trades");
-  assert.equal(rejectReason({ liquidity_usd: DEAD_POOL_MIN_LIQUIDITY_USD, mcap_usd: 1e7, trades_5m: 1 }), null);
+  assert.equal(rejectReason({ liquidity_usd: DEAD_POOL_MIN_LIQUIDITY_USD - 1, mcap_usd: 1e8, trades_5m: 0 }), null);
+  assert.equal(rejectReason({ liquidity_usd: DEAD_POOL_MIN_LIQUIDITY_USD, mcap_usd: 1e8, trades_5m: 0 }), "deep_but_no_trades");
+  assert.equal(rejectReason({ liquidity_usd: DEAD_POOL_MIN_LIQUIDITY_USD, mcap_usd: 1e8, trades_5m: 1 }), null);
 });
 
 test("missing values never trigger a rule and are never invented", () => {
   assert.equal(rejectReason({}), null);
   assert.equal(rejectReason({ liquidity_usd: null, mcap_usd: null, trades_5m: null }), null);
   assert.equal(rejectReason({ liquidity_usd: NaN, mcap_usd: Infinity, trades_5m: undefined }), null);
-  assert.equal(rejectReason({ liquidity_usd: 50_000_000, mcap_usd: 2e7, trades_5m: null }), null, "unknown trades is not zero trades");
-  assert.equal(rejectReason({ liquidity_usd: 50_000_000, mcap_usd: 2e7, trades_5m: undefined }), null);
+  assert.equal(rejectReason({ liquidity_usd: 50_000_000, mcap_usd: 2e8, trades_5m: null }), null, "unknown trades is not zero trades");
+  assert.equal(rejectReason({ liquidity_usd: 50_000_000, mcap_usd: 2e8, trades_5m: undefined }), null);
+});
+
+test("own supply pool: a deep pool worth as much as its token is rejected; small launches and normal deep pools are fine", () => {
+  assert.equal(rejectReason({ liquidity_usd: 91_697_200, mcap_usd: 91_708_335, trades_5m: 4 }), "own_supply_pool");
+  assert.equal(rejectReason({ liquidity_usd: OWN_SUPPLY_MIN_LIQUIDITY_USD, mcap_usd: 1e6, trades_5m: 4 }), "own_supply_pool");
+  assert.equal(rejectReason({ liquidity_usd: OWN_SUPPLY_MIN_LIQUIDITY_USD - 1, mcap_usd: 1e6, trades_5m: 4 }), null, "small pool");
+  assert.equal(rejectReason({ liquidity_usd: 20_000_000, mcap_usd: 400_000_000, trades_5m: 90 }), null);
+  assert.equal(rejectReason({ liquidity_usd: 20_000_000, mcap_usd: 0, trades_5m: 90 }), null, "unknown market cap");
 });
 
 test("the BTC example (about $39 trillion, no trades) is rejected", () => {

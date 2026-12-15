@@ -1,5 +1,5 @@
 // The live city: builds GET /v1/city/snapshot from real CoinGecko data.
-//   Downtown     megafilter: Solana pools by liquidity          (refresh every 15 min)
+//   Downtown     megafilter: most traded Solana pools over $50k  (refresh every 15 min)
 //   Stock dist.  megafilter quote_token_preset=rwa_stock + token prices for the stocks' own 24h change
 //   New Town     pools the relay already polls (new pools, launchpads, graduations)
 //   Graveyard    tombstones from real collapse detections, kept on disk
@@ -68,7 +68,7 @@ export type CityConfig = {
 };
 
 export const CITY_DEFAULTS: CityConfig = {
-  downtownPages: 5,
+  downtownPages: 8,
   downtownMinReserveUsd: 50_000,
   stockPages: 2,
   downtownEveryMs: 15 * 60_000,
@@ -179,10 +179,10 @@ export function createCity(deps: CityDeps, cfg: Partial<CityConfig> = {}) {
     for (const [addr, rec] of pools) if (rec.district === district && !k.has(addr)) pools.delete(addr);
   }
 
-  // The deepest pools on Solana are fake tokens with absurd liquidity. Cap the query server-side so they
-  // do not take the page slots that real Downtown pools need (the sanity filter alone would hide them after fetching).
+  // Sorted by 24h volume, not by liquidity: the deepest pools on Solana are fake tokens with absurd reserves,
+  // and sorted by depth they take every page slot that real Downtown pools need. Nobody trades them.
   async function refreshDowntown() {
-    const got = await megafilter(`sort=reserve_in_usd_desc&reserve_in_usd_min=${c.downtownMinReserveUsd}&reserve_in_usd_max=${MAX_LIQUIDITY_USD}`, c.downtownPages, "downtown");
+    const got = await megafilter(`sort=h24_volume_usd_desc&reserve_in_usd_min=${c.downtownMinReserveUsd}&reserve_in_usd_max=${MAX_LIQUIDITY_USD}`, c.downtownPages, "downtown");
     if (got.length) prune("downtown", got);
     counts.downtown++;
     lastDowntown = deps.now();
