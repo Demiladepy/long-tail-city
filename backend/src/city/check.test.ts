@@ -36,10 +36,11 @@ const building = (over: Partial<Building> = {}): Building => ({
   ...over,
 });
 
-function setup(o: { b?: Building | null; info?: Record<string, unknown> | null; pool?: Record<string, unknown> | null; coinId?: string | null; insight?: unknown; chain?: { mintAuthority: string | null; freezeAuthority: string | null }; over?: boolean } = {}) {
+function setup(o: { b?: Building | null; info?: Record<string, unknown> | null; pool?: Record<string, unknown> | null; coinId?: string | null; insight?: unknown; chain?: { mintAuthority: string | null; freezeAuthority: string | null }; over?: boolean; life?: Parameters<typeof createCheck>[0]["life"] } = {}) {
   const calls: string[] = [];
   let t = NOW;
   const check = createCheck({
+    life: o.life,
     now: () => t,
     building: async () => (o.b === undefined ? building() : o.b),
     overBudget: () => o.over ?? false,
@@ -66,6 +67,19 @@ function setup(o: { b?: Building | null; info?: Record<string, unknown> | null; 
   });
   return { check, calls, advance: (ms: number) => (t += ms) };
 }
+
+await test("life expectancy: shown for a new pool, never asked for an old one; large liquidity reads in millions", async () => {
+  const est = { horizon_hours: 6, observed_survival_pct: 90, median_hours: null, sample_size: 300, since: "2026-12-12T00:00:00Z", basis: [], note: "", track_record: null };
+  let asked = 0;
+  const life = () => (asked++, est);
+  const at = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
+  const young = await setup({ life, pool: { pool_created_at: at(5) } }).check.get(building().id);
+  assert.equal(young.life_expectancy?.sample_size, 300);
+  const old = await setup({ life, pool: { pool_created_at: at(24_000), reserve_in_usd: "1271282" } }).check.get(building().id);
+  assert.equal(old.life_expectancy, null);
+  assert.equal(asked, 1);
+  assert.ok(old.reasons.some((r) => r.includes("$1.3M")), old.reasons.join());
+});
 
 await test("authority values: 'no' is revoked, 'yes' or an address is active, anything else unknown", () => {
   assert.equal(readAuthority("no"), "revoked");

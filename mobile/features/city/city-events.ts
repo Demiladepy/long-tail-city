@@ -135,12 +135,18 @@ export function openingDistrict(state: CityState | null): DistrictId {
 }
 
 // Counts for the footer line: "Last hour ▲ 3 rose · ▼ 1 fell · 2 graduated".
+// The snapshot's own times count too, so the line is right from the first second, not only for
+// what the stream has told us since the app opened.
 export function lastHourCounts(state: CityState, nowMs: number) {
   const hourAgo = nowMs - 60 * 60 * 1000
-  const within = (record: Record<string, string>) =>
-    Object.values(record).filter((ts) => {
-      const t = Date.parse(ts)
-      return t >= hourAgo && t <= nowMs
-    }).length
-  return { rose: within(state.rose), fell: within(state.fell), graduated: within(state.graduated) }
+  const recent = (ts: string | null | undefined) => {
+    const t = Date.parse(ts ?? '')
+    return t >= hourAgo && t <= nowMs
+  }
+  const within = (record: Record<string, string>) => Object.keys(record).filter((id) => recent(record[id]))
+  const rose = new Set(within(state.rose))
+  for (const id of state.order) if (recent(state.buildings[id]?.pool_created_at)) rose.add(id)
+  const fell = new Set(within(state.fell))
+  for (const t of state.tombstones) if (recent(t.collapsed_at)) fell.add(t.id)
+  return { rose: rose.size, fell: fell.size, graduated: within(state.graduated).length }
 }

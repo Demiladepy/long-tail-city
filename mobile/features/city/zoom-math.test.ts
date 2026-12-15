@@ -82,6 +82,10 @@ describe('large districts', () => {
   it('grows the graveyard hill so many tombstones still fit on it', () => {
     const lots = Array.from({ length: 120 }, (_, i) => ({ ...demoTombstones(now)[0], id: `t:${i}` }))
     const layout = layoutGraveyard(lots, 400, 600)
+    // No two gravestones overlap.
+    for (const a of layout.tombstones)
+      for (const b of layout.tombstones)
+        if (a.id < b.id) expect(Math.abs(a.x - b.x) >= a.w || Math.abs(a.y - b.y) >= a.h).toBe(true)
     const hill = layout.hill!
     expect(layout.height).toBeGreaterThanOrEqual(hill.cy + hill.ry - 1)
     for (const t of layout.tombstones) {

@@ -60,7 +60,7 @@ export function readAuthority(x: unknown): Authority {
   return "unknown";
 }
 
-const usd = (n: number) => (n >= 1000 ? `$${Math.round(n / 1000)}k` : `$${Math.round(n)}`);
+const usd = (n: number) => (n >= 999_500 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `$${Math.round(n / 1000)}k` : `$${Math.round(n)}`);
 
 /** 03-PROJECT-PLAN §8. Most serious reasons first. */
 export function verdictFor(f: {
@@ -107,6 +107,10 @@ export type CheckDeps = {
   /** Life expectancy from our survival store, or null when there isn't enough data. */
   life?: (buildingId: string) => LifeExpectancy | null;
 };
+
+// The survival record holds only pools we have seen since birth, all of them new. It says nothing
+// about a token that has already traded for days, so past this age the card shows no number.
+const LIFE_MAX_AGE_H = 48;
 
 export class CheckError extends Error {
   constructor(public status: number, message: string) {
@@ -221,7 +225,8 @@ export function createCheck(deps: CheckDeps) {
       verdict,
       label: LABEL[verdict],
       reasons,
-      life_expectancy: deps.life?.(buildingId) ?? null,
+      // Not even asked for an old pool: the estimate would also enter the track record.
+      life_expectancy: ageH != null && ageH > LIFE_MAX_AGE_H ? null : deps.life?.(buildingId) ?? null,
       disclaimer: DISCLAIMER,
       attribution: ATTRIBUTION,
       source: "live",

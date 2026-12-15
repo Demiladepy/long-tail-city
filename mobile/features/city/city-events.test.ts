@@ -69,7 +69,7 @@ describe('lastHourCounts', () => {
     city = applyEvent(city, byType('rise')) // 20:00, inside
     city = applyEvent(city, byType('graduate')) // 20:05, inside
     city = applyEvent(city, byType('collapse')) // 8 Dec, outside
-    expect(lastHourCounts(city, now)).toEqual({ rose: 1, fell: 0, graduated: 1 })
+    expect(lastHourCounts(city, now)).toEqual({ rose: 2, fell: 0, graduated: 1 }) // the rise, and a pool created at 19:30
   })
 })
 
@@ -86,5 +86,28 @@ describe('openingDistrict', () => {
     expect(openingDistrict(at({ downtown: 5, outskirts: 90 }))).toBe('downtown')
     expect(openingDistrict(at({ downtown: 0, stocks: 33, outskirts: 90 }))).toBe('outskirts')
     expect(openingDistrict(at({ downtown: 2, stocks: 1 }))).toBe('downtown')
+  })
+})
+
+describe('last hour counts from the snapshot', () => {
+  it('counts new pools and gravestones the app never saw happen, each once', () => {
+    const now = Date.parse('2026-12-15T22:00:00Z')
+    const ago = (min: number) => new Date(now - min * 60_000).toISOString()
+    const state = {
+      order: ['a', 'b', 'c'],
+      buildings: {
+        a: { id: 'a', pool_created_at: ago(5) },
+        b: { id: 'b', pool_created_at: ago(90) },
+        c: { id: 'c', pool_created_at: null },
+      },
+      tombstones: [
+        { id: 'x', collapsed_at: ago(10) },
+        { id: 'y', collapsed_at: ago(200) },
+      ],
+      rose: { a: ago(4) },
+      fell: { x: ago(10) },
+      graduated: {},
+    } as unknown as Parameters<typeof lastHourCounts>[0]
+    expect(lastHourCounts(state, now)).toEqual({ rose: 1, fell: 1, graduated: 0 })
   })
 })

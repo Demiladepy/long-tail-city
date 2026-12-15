@@ -129,7 +129,7 @@ export function layoutGraveyard(tombstones: Tombstone[], viewWidth: number, heig
   const perRow = Math.max(3, Math.floor((viewWidth - 2 * SIDE_MARGIN) / 52))
   const rows = Math.max(1, Math.ceil(tombstones.length / perRow))
   // The hill grows with the number of rows so slabs never overlap.
-  const ry = Math.max(height * 0.22, rows * 18)
+  const ry = Math.max(height * 0.22, rows * 34)
   const hill = { cx: viewWidth / 2, cy: Math.max(height * 0.78, ry * 0.2 + 150), rx: viewWidth * 0.62, ry }
   height = Math.max(height, Math.ceil(hill.cy + hill.ry))
   const top = hill.cy - hill.ry * 0.55
