@@ -6,7 +6,7 @@
 
 Built for the Superteam × CoinGecko hackathon, **Seeker Mobile Apps** track. Built from **1 December 2026**.
 
-- **APK:** _TODO (Demilade): link the GitHub Release_
+- **APK:** [long-tail-city.apk](https://github.com/Demiladepy/long-tail-city/releases/download/v1.0.0/long-tail-city.apk) (arm64; [release notes](https://github.com/Demiladepy/long-tail-city/releases/tag/v1.0.0))
 - **Video (≤ 3:00):** _TODO: link_
 - **Backend:** https://long-tail-city-api.fly.dev (`/health`)
 
