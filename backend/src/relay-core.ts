@@ -81,7 +81,37 @@ export function createRelayCore(deps: Deps, cfg: Partial<RelayConfig> = {}) {
     return true;
   }
 
+  // A collapse can be confirmed by the reserve floor before we saw the remove event. Ask
+  // CoinGecko once for the pool's latest remove so the gravestone carries its transaction.
+  async function attachCollapseTx(d: Extract<Detection, { type: "collapse" }>) {
+    if (d.tombstone.tx) return;
+    const poolIds = [...watch.keys()].filter(
+      (id) => `solana:${id}` === d.building_id || (detector.status(id) === "collapsed" && !watch.get(id)!.done),
+    );
+    for (const poolId of poolIds.slice(0, 2)) {
+      const w = watch.get(poolId);
+      if (w?.noEvents) continue;
+      try {
+        const r = await deps.cg<{ data?: RawEvent[] }>(
+          `/onchain/networks/solana/pools/${poolId}/liquidity_events?kind=remove&per_page=10`,
+        );
+        const removes = (r.data ?? [])
+          .map((e) => liquidityEventToRemove(poolId, e))
+          .filter((e): e is NonNullable<typeof e> => e !== null)
+          .sort((a, b) => b.ts - a.ts);
+        if (removes[0]) {
+          d.tombstone.tx = removes[0].tx;
+          d.tombstone.remover = removes[0].remover;
+          return;
+        }
+      } catch (err) {
+        deps.log(`collapse tx lookup failed for ${poolId}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+
   async function handleDetection(d: Detection) {
+    if (d.type === "collapse") await attachCollapseTx(d);
     counts[d.type]++;
     detections.push(d);
     if (detections.length > 200) detections.shift();

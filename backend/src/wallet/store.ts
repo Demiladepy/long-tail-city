@@ -26,7 +26,7 @@ export type WalletState = {
   watches: Record<string, string[]>; // device_id -> building ids
   devices: Record<string, Device>;
   timings: ExitTiming[];
-  flags: { wallet: string; building_id: string; signature: string; at: string }[];
+  flags: { wallet: string; building_id: string; signature: string; at: string; test?: boolean }[];
 };
 
 const empty = (): WalletState => ({ watches: {}, devices: {}, timings: [], flags: [] });
@@ -156,6 +156,10 @@ export function usageStats(state: WalletState) {
   const seconds = (a: string | null, b: string | null) =>
     a && b ? (Date.parse(b) - Date.parse(a)) / 1000 : null;
   const real = state.timings.filter((t) => !t.test);
+  // Our own smoke runs (device ids "smoke-…", flags sent with x-ltc-smoke) are not usage.
+  const isSmoke = (id: string) => id.startsWith("smoke-");
+  const devices = Object.entries(state.devices).filter(([id]) => !isSmoke(id)).map(([, d]) => d);
+  const watches = Object.entries(state.watches).filter(([id]) => !isSmoke(id)).map(([, w]) => w);
   const toOpen = real.map((t) => seconds(t.sent_at, t.opened_at)).filter((x): x is number => x != null && x >= 0);
   const toSign = real.map((t) => seconds(t.sent_at, t.signed_at)).filter((x): x is number => x != null && x >= 0);
   const median = (xs: number[]) => {
@@ -165,11 +169,11 @@ export function usageStats(state: WalletState) {
     return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
   };
   return {
-    devices: Object.keys(state.devices).length,
-    devices_with_push: Object.values(state.devices).filter((d) => d.expo_push_token).length,
-    watching_devices: Object.values(state.watches).filter((w) => w.length > 0).length,
-    watches: Object.values(state.watches).reduce((n, w) => n + w.length, 0),
-    flags_planted: state.flags.length,
+    devices: devices.length,
+    devices_with_push: devices.filter((d) => d.expo_push_token).length,
+    watching_devices: watches.filter((w) => w.length > 0).length,
+    watches: watches.reduce((n, w) => n + w.length, 0),
+    flags_planted: state.flags.filter((f) => !f.test).length,
     alerts_sent: real.filter((t) => t.sent_at).length,
     alerts_opened: toOpen.length,
     exits_signed: toSign.length,

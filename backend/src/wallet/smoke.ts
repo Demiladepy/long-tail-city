@@ -3,7 +3,7 @@ import { generateKeyPairSigner, getBase64EncodedWireTransaction, getBase64Encode
 const base = process.argv[2] ?? "http://localhost:3000";
 const POOL = "solana:7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
 const post = async (p: string, b: unknown, method = "POST") => {
-  const r = await fetch(base + p, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+  const r = await fetch(base + p, { method, headers: { "content-type": "application/json", "x-ltc-smoke": "1" }, body: JSON.stringify(b) });
   return [r.status, await r.json()] as const;
 };
 const user = await generateKeyPairSigner();
