@@ -1,0 +1,56 @@
+# Builds the Android APK without EAS's 45-minute limit. The APK is a workflow artifact, not a release.
+# Signed with the React Native template's debug key: fine for testing, use the EAS build for stores.
+name: APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [chore/apk]
+    paths: ['mobile/**', 'shared/**', '.github/workflows/apk.yml']
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  apk:
+    name: Android APK (arm64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_API_URL: https://long-tail-city-api.fly.dev
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci --include=dev
+      # Push alerts need the Firebase file. Without the secret the APK builds, minus push.
+      - name: Firebase config
+        env:
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES" ]; then
+            printf '%s' "$GOOGLE_SERVICES" > google-services.json
+          else
+            echo "::warning::No GOOGLE_SERVICES_JSON secret: this APK cannot receive push alerts."
+          fi
+      - run: npx expo prebuild -p android --no-install
+      - name: Build
+        working-directory: mobile/android
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-parallel --max-workers=2 --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: long-tail-city-apk
+          path: mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
