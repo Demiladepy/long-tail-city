@@ -18,7 +18,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://long-tail-city-api.fly.dev"
-      }
+      },
+      "environment": "preview"
     },
     "production": {
       "android": {
@@ -26,7 +27,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://long-tail-city-api.fly.dev"
-      }
+      },
+      "environment": "production"
     }
   }
 }
