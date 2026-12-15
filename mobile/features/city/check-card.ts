@@ -48,10 +48,10 @@ export interface CheckCard {
   source?: 'live' | 'mock'
 }
 
-export function useCheckCard(buildingId: string | undefined) {
-  return useQuery({
+// Shared by the screen and the prefetch, so a tapped building's card is ready when it opens.
+export function checkCardQuery(buildingId: string | undefined) {
+  return {
     queryKey: ['building-check', buildingId],
-    enabled: Boolean(buildingId),
     staleTime: 30_000,
     retry: 1,
     queryFn: async (): Promise<CheckCard> => {
@@ -62,7 +62,11 @@ export function useCheckCard(buildingId: string | undefined) {
       if (!res.ok) throw new Error(body.error ?? `The check card could not load (${res.status}).`)
       return body
     },
-  })
+  }
+}
+
+export function useCheckCard(buildingId: string | undefined) {
+  return useQuery({ ...checkCardQuery(buildingId), enabled: Boolean(buildingId) })
 }
 
 export const VERDICT_SHAPE: Record<Verdict, string> = { pass: '■', caution: '▲', blocked: '✕' }

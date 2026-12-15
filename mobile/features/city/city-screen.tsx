@@ -1,4 +1,5 @@
 import { radius } from '@theme'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutChangeEvent, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
@@ -6,20 +7,25 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { AttributionPlaque } from '@/components/attribution-plaque'
 import { WalletButton } from '@/features/wallet/wallet-ui'
 import { buildingFact } from './building-state'
+import { checkCardQuery } from './check-card'
 import { useTheme } from '@/theme/theme-provider'
 import { UiText } from '@/theme/ui-text'
-import { lastHourCounts } from './city-events'
+import { lastHourCounts, openingDistrict } from './city-events'
 import { playHaptic } from '@/theme/haptics'
 import { useBlock } from '@/features/wallet/use-block'
 import { useWallet } from '@/features/wallet/use-wallet'
 import { useWatched } from '@/features/wallet/use-watch'
-import { useCity } from './city-data'
+import { DataSource, useCity } from './city-data'
 import { blockHaptics } from './city-motion'
 import { focusHandled, subscribeFocus } from './focus'
 import { CityState } from './city-types'
 import { fellAt, formatAgo, formatLifespan, formatUsd, tombstoneLink } from './city-format'
 import { CityScene } from './city-scene'
 import { DistrictId } from './city-types'
+
+// The city fades its lights over 20 s, so it needs a slow clock; only the "updated N s ago"
+// line ticks every second, in its own component, so a tick never re-renders the city.
+const CITY_TICK_MS = 4000
 
 function useNow(intervalMs: number) {
   const [now, setNow] = useState(() => Date.now())
@@ -54,10 +60,14 @@ function useBlockHaptics(city: CityState | null) {
 
 export function CityScreen() {
   const { colors } = useTheme()
-  const { city, source, error, streaming } = useCity()
+  const { city, source, error, streaming, fresh } = useCity()
+  const queryClient = useQueryClient()
   useBlockHaptics(city)
-  const now = useNow(1000)
-  const [district, setDistrict] = useState<DistrictId>('downtown')
+  const now = useNow(CITY_TICK_MS)
+  // Until the first live snapshot the choice can still change; after that only the user moves it.
+  const [chosen, setDistrict] = useState<DistrictId | null>(null)
+  if (!chosen && city && fresh) setDistrict(openingDistrict(city))
+  const district = chosen ?? openingDistrict(city)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null)
   const [focusWanted, setFocusWanted] = useState<string | null>(null)
@@ -68,6 +78,7 @@ export function CityScreen() {
     if (!focusWanted || !city) return
     const b = city.buildings[focusWanted] ?? city.falling[focusWanted]
     if (!b) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- an outside event (an alert tap) moves the screen once
     setDistrict(b.district)
     setSelectedId(b.id)
     setFocus((f) => ({ id: b.id, nonce: (f?.nonce ?? 0) + 1 }))
@@ -75,6 +86,12 @@ export function CityScreen() {
     setFocusWanted(null)
   }, [focusWanted, city])
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+
+  // The check card starts loading on the tap that selects the building, not when it opens.
+  const selectedLive = Boolean(selectedId && city?.buildings[selectedId])
+  useEffect(() => {
+    if (selectedId && selectedLive) void queryClient.prefetchQuery(checkCardQuery(selectedId))
+  }, [selectedId, selectedLive, queryClient])
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout
@@ -157,79 +174,81 @@ export function CityScreen() {
       </View>
 
       <View style={[styles.footer, { borderColor: colors.border }]}>
-        {/* In the graveyard: yesterday's obituary card. */}
-        {district === 'graveyard' && (
-          <View style={styles.selected}>
-            <View style={styles.selectedText}>
-              <UiText variant="titleM" numberOfLines={1}>
-                Yesterday&apos;s obituary
-              </UiText>
-              <UiText variant="bodySmall" color={colors.textSecondary} numberOfLines={1}>
-                Who fell, how long they lived, their peak
-              </UiText>
+        {/* One slot of fixed height for whatever is selected. If it grew, the city above would
+            shrink, be laid out again and lose the user's zoom on every tap. */}
+        <View style={styles.slot}>
+          {/* In the graveyard: yesterday's obituary card. */}
+          {district === 'graveyard' && !selectedTomb && (
+            <View style={styles.selected}>
+              <View style={styles.selectedText}>
+                <UiText variant="titleM" numberOfLines={1}>
+                  Yesterday&apos;s obituary
+                </UiText>
+                <UiText variant="bodySmall" color={colors.textSecondary} numberOfLines={1}>
+                  Who fell, how long they lived, their peak
+                </UiText>
+              </View>
+              <WalletButton label="Read" onPress={() => router.push('/obituary')} />
             </View>
-            <WalletButton label="Read" onPress={() => router.push('/obituary')} />
-          </View>
-        )}
-        {/* A tapped gravestone: when it fell, how long it lived, and the transaction that ended it. */}
-        {selectedTomb && (
-          <View style={styles.selected}>
-            <View style={styles.selectedText}>
-              <UiText variant="titleM" numberOfLines={1}>{`In memory of $${selectedTomb.symbol}`}</UiText>
-              <UiText variant="bodySmall" color={colors.textSecondary} numberOfLines={2}>
-                {`fell ${fellAt(selectedTomb.collapsed_at)} · lived ${formatLifespan(selectedTomb.lived_seconds)} · peak ${formatUsd(selectedTomb.peak_liquidity_usd)}`}
-              </UiText>
+          )}
+          {/* A tapped gravestone: when it fell, how long it lived, and the transaction that ended it. */}
+          {selectedTomb && (
+            <View style={styles.selected}>
+              <View style={styles.selectedText}>
+                <UiText variant="titleM" numberOfLines={1}>{`In memory of $${selectedTomb.symbol}`}</UiText>
+                <UiText variant="bodySmall" color={colors.textSecondary} numberOfLines={2}>
+                  {`fell ${fellAt(selectedTomb.collapsed_at)} · lived ${formatLifespan(selectedTomb.lived_seconds)} · peak ${formatUsd(selectedTomb.peak_liquidity_usd)}`}
+                </UiText>
+              </View>
+              <WalletButton
+                label={tombstoneLink(selectedTomb).label}
+                tone="quiet"
+                onPress={() => void Linking.openURL(tombstoneLink(selectedTomb).url)}
+              />
             </View>
-            <WalletButton
-              label={tombstoneLink(selectedTomb).label}
-              tone="quiet"
-              onPress={() => void Linking.openURL(tombstoneLink(selectedTomb).url)}
-            />
-          </View>
-        )}
-        {/* The tapped building: one plain fact, then its check card (verdict, life expectancy, Watch / Buy / Sell). */}
-        {selectedId && city?.buildings[selectedId] && (
-          <View style={styles.selected}>
-            <View style={styles.selectedText}>
-              <UiText variant="titleM" numberOfLines={1}>{`$${city.buildings[selectedId].symbol}`}</UiText>
-              <UiText variant="bodySmall" color={colors.textSecondary} numberOfLines={1}>
-                {buildingFact(city.buildings[selectedId], city)}
-              </UiText>
+          )}
+          {/* The tapped building: one plain fact, then its check card (verdict, life expectancy, Watch / Buy / Sell). */}
+          {selectedId && city?.buildings[selectedId] && (
+            <View style={styles.selected}>
+              <View style={styles.selectedText}>
+                <UiText variant="titleM" numberOfLines={1}>{`$${city.buildings[selectedId].symbol}`}</UiText>
+                <UiText variant="bodySmall" color={colors.textSecondary} numberOfLines={1}>
+                  {buildingFact(city.buildings[selectedId], city)}
+                </UiText>
+              </View>
+              <WalletButton
+                label="Check card"
+                onPress={() =>
+                  router.push({
+                    pathname: '/check',
+                    params: { building_id: selectedId, status: city.buildings[selectedId].status },
+                  })
+                }
+              />
             </View>
-            <WalletButton
-              label="Check card"
-              onPress={() =>
-                router.push({
-                  pathname: '/check',
-                  params: { building_id: selectedId, status: city.buildings[selectedId].status },
-                })
-              }
-            />
-          </View>
-        )}
-        <View style={styles.footerRow}>
-          <UiText variant="numberM">Last hour</UiText>
-          {counts ? (
-            <UiText variant="numberM">
-              <UiText variant="numberM" color={colors.up}>{`▲ ${counts.rose} rose`}</UiText>
-              {' · '}
-              <UiText variant="numberM" color={colors.down}>{`▼ ${counts.fell} fell`}</UiText>
-              {` · ${counts.graduated} graduated`}
-            </UiText>
-          ) : null}
+          )}
+          {district !== 'graveyard' && !selectedTomb && !selectedLive && (
+            <View style={styles.footerRow}>
+              <UiText variant="numberM">Last hour</UiText>
+              {counts ? (
+                <UiText variant="numberM">
+                  <UiText variant="numberM" color={colors.up}>{`▲ ${counts.rose} rose`}</UiText>
+                  {' · '}
+                  <UiText variant="numberM" color={colors.down}>{`▼ ${counts.fell} fell`}</UiText>
+                  {` · ${counts.graduated} graduated`}
+                </UiText>
+              ) : null}
+            </View>
+          )}
         </View>
         <View style={styles.footerRow}>
-          <UiText variant="bodySmall" color={colors.textSecondary}>
-            {source === 'demo'
-              ? 'Demo data · contract mocks'
-              : source === 'server-mock'
-                ? 'Mock data · the server has no CoinGecko key yet'
-                : city && error
-                  ? `Offline · showing the city from ${formatAgo(now - Date.parse(city.generatedAt))}. Reconnecting…`
-                  : city
-                    ? `Live${streaming ? '' : ' · reconnecting'} · updated ${formatAgo(now - Date.parse(city.generatedAt))}`
-                    : 'Live · connecting'}
-          </UiText>
+          <StatusLine
+            source={source}
+            generatedAt={city?.generatedAt ?? null}
+            offline={Boolean(error)}
+            streaming={streaming}
+            fresh={fresh}
+          />
           <AttributionPlaque />
         </View>
       </View>
@@ -237,7 +256,37 @@ export function CityScreen() {
   )
 }
 
+function StatusLine({
+  source,
+  generatedAt,
+  offline,
+  streaming,
+  fresh,
+}: {
+  source: DataSource
+  generatedAt: string | null
+  offline: boolean
+  streaming: boolean
+  fresh: boolean
+}) {
+  const { colors } = useTheme()
+  const now = useNow(1000)
+  const ago = generatedAt ? formatAgo(Math.max(0, now - Date.parse(generatedAt))) : null
+  let text = 'Live · connecting'
+  if (source === 'demo') text = 'Demo data · contract mocks'
+  else if (source === 'server-mock') text = 'Mock data · the server has no CoinGecko key yet'
+  else if (ago && offline) text = `Offline · showing the city from ${ago}. Reconnecting…`
+  else if (ago && !fresh) text = `Showing the city from ${ago} · updating…`
+  else if (ago) text = `Live${streaming ? '' : ' · reconnecting'} · updated ${ago}`
+  return (
+    <UiText variant="bodySmall" color={colors.textSecondary}>
+      {text}
+    </UiText>
+  )
+}
+
 const styles = StyleSheet.create({
+  slot: { height: 62, justifyContent: 'center' },
   selected: { alignItems: 'center', flexDirection: 'row', gap: 12 },
   selectedText: { flex: 1 },
   screen: { flex: 1 },

@@ -2,7 +2,7 @@ import snapshotMock from '@mocks/snapshot.json'
 import streamMock from '@mocks/stream-events.json'
 import { describe, expect, it } from 'vitest'
 import { visualState } from './building-state'
-import { applyEvent, cityFromSnapshot, lastHourCounts, TRADE_MEMORY_MS } from './city-events'
+import { applyEvent, cityFromSnapshot, lastHourCounts, TRADE_MEMORY_MS, openingDistrict } from './city-events'
 import { CitySnapshot, StreamEvent } from './city-types'
 
 const snapshot = snapshotMock as unknown as CitySnapshot
@@ -70,5 +70,21 @@ describe('lastHourCounts', () => {
     city = applyEvent(city, byType('graduate')) // 20:05, inside
     city = applyEvent(city, byType('collapse')) // 8 Dec, outside
     expect(lastHourCounts(city, now)).toEqual({ rose: 1, fell: 0, graduated: 1 })
+  })
+})
+
+describe('openingDistrict', () => {
+  const at = (counts: Record<string, number>) => {
+    const ids = Object.entries(counts).flatMap(([d, n]) => Array.from({ length: n }, (_, i) => [`${d}${i}`, d]))
+    return {
+      order: ids.map(([id]) => id),
+      buildings: Object.fromEntries(ids.map(([id, district]) => [id, { id, district }])),
+    } as unknown as Parameters<typeof openingDistrict>[0]
+  }
+  it('is Downtown when it has buildings, else the fullest district', () => {
+    expect(openingDistrict(null)).toBe('downtown')
+    expect(openingDistrict(at({ downtown: 5, outskirts: 90 }))).toBe('downtown')
+    expect(openingDistrict(at({ downtown: 0, stocks: 33, outskirts: 90 }))).toBe('outskirts')
+    expect(openingDistrict(at({ downtown: 2, stocks: 1 }))).toBe('downtown')
   })
 })

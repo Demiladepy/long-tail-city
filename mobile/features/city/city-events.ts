@@ -1,4 +1,4 @@
-import { CitySnapshot, CityState, StreamEvent } from './city-types'
+import { CitySnapshot, CityState, DistrictId, StreamEvent } from './city-types'
 
 // Trades older than this no longer light a window (the art board's 20 s fade).
 export const TRADE_MEMORY_MS = 20_000
@@ -120,6 +120,18 @@ export function applyEvent(state: CityState, event: StreamEvent, nowMs: number =
       }
     }
   }
+}
+
+// The district the app opens on: Downtown, unless it is nearly empty and another has more to show.
+export function openingDistrict(state: CityState | null): DistrictId {
+  const count = { downtown: 0, stocks: 0, outskirts: 0 }
+  for (const id of state?.order ?? []) {
+    const d = state!.buildings[id]?.district
+    if (d && d in count) count[d as keyof typeof count]++
+  }
+  if (count.downtown >= 5) return 'downtown'
+  const fullest = (['downtown', 'stocks', 'outskirts'] as const).reduce((a, b) => (count[b] > count[a] ? b : a))
+  return fullest
 }
 
 // Counts for the footer line: "Last hour ▲ 3 rose · ▼ 1 fell · 2 graduated".

@@ -16,10 +16,11 @@ export const palette = {
 } as const;
 
 export const buildingFaces = {
-  left: '#2A3247',
-  right: '#1F2638',
-  top: '#39435E',
-  windowDim: '#3A4560',
+  // Lifted from the art board's values: on a phone outdoors the originals sank into the sky.
+  left: '#3D4A6B',
+  right: '#2B3552',
+  top: '#5A6A94',
+  windowDim: '#6A7AA6',
   windowDark: '#1A2032',
 } as const;
 

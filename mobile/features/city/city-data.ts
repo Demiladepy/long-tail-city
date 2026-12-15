@@ -1,5 +1,6 @@
 import snapshotMock from '@mocks/snapshot.json'
 import streamMock from '@mocks/stream-events.json'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useReducer, useState } from 'react'
 import { applyEvent, cityFromSnapshot, resyncFromSnapshot } from './city-events'
@@ -16,18 +17,50 @@ export type DataSource = 'live' | 'demo' | 'server-mock'
 type Action =
   | { type: 'reset'; city: CityState }
   | { type: 'resync'; snapshot: CitySnapshot }
-  | { type: 'event'; event: StreamEvent; nowMs: number }
+  | { type: 'saved'; snapshot: CitySnapshot }
+  | { type: 'events'; events: StreamEvent[]; nowMs: number }
 
 function reducer(state: CityState | null, action: Action): CityState | null {
   if (action.type === 'reset') return action.city
   if (action.type === 'resync') return resyncFromSnapshot(state, action.snapshot)
-  return state ? applyEvent(state, action.event, action.nowMs) : state
+  // The city from the last visit only fills an empty screen; it never replaces live data.
+  if (action.type === 'saved') return state ?? cityFromSnapshot(action.snapshot)
+  return state ? action.events.reduce((s, e) => applyEvent(s, e, action.nowMs), state) : state
 }
+
+// --- Fast start ----------------------------------------------------------
+// The first snapshot is requested as soon as the code loads, before fonts and screens,
+// and the last city seen is kept on the phone so the next launch draws straight away.
+const SAVED_KEY = 'ltc.city-snapshot.v1'
+const SAVED_MAX_AGE_MS = 24 * 60 * 60_000
+
+async function fetchSnapshot(): Promise<CitySnapshot> {
+  const res = await fetch(`${API_URL}/v1/city/snapshot`)
+  if (!res.ok) throw new Error(`Snapshot request failed (${res.status})`)
+  return (await res.json()) as CitySnapshot
+}
+let early: Promise<CitySnapshot> | null = API_URL ? fetchSnapshot() : null
+early?.catch(() => {}) // the query below reports and retries it
+
+async function savedSnapshot(nowMs: number): Promise<CitySnapshot | null> {
+  try {
+    const saved = JSON.parse((await AsyncStorage.getItem(SAVED_KEY)) ?? 'null') as CitySnapshot | null
+    const age = nowMs - Date.parse(saved?.generated_at ?? '')
+    return saved && saved.source !== 'mock' && age < SAVED_MAX_AGE_MS ? saved : null
+  } catch {
+    return null
+  }
+}
+
+// Stream events that arrive together are applied together: one redraw, not one per trade.
+const EVENT_BATCH_MS = 120
 
 export function useCity(): {
   city: CityState | null
   source: DataSource
   streaming: boolean
+  /** False while the screen shows the city saved on the last visit. */
+  fresh: boolean
   error: Error | null
 } {
   const source: DataSource = API_URL ? 'live' : 'demo'
@@ -39,29 +72,53 @@ export function useCity(): {
     enabled: source === 'live',
     // With the stream up the snapshot is only a resync; without it, it is the only feed.
     refetchInterval: streaming ? 60_000 : 15_000,
-    queryFn: async () => {
-      const res = await fetch(`${API_URL}/v1/city/snapshot`)
-      if (!res.ok) throw new Error(`Snapshot request failed (${res.status})`)
-      return (await res.json()) as CitySnapshot
+    queryFn: () => {
+      const first = early
+      early = null
+      return first ?? fetchSnapshot()
     },
   })
 
+  useEffect(() => {
+    if (source !== 'live') return
+    void savedSnapshot(Date.now()).then((snapshot) => {
+      if (snapshot) dispatch({ type: 'saved', snapshot })
+    })
+  }, [source])
+
   // Live: each snapshot resyncs the city; the stream moves it in between.
   useEffect(() => {
-    if (live.data) dispatch({ type: 'resync', snapshot: live.data })
+    if (!live.data) return
+    dispatch({ type: 'resync', snapshot: live.data })
+    if (live.data.source !== 'mock') AsyncStorage.setItem(SAVED_KEY, JSON.stringify(live.data)).catch(() => {})
   }, [live.data])
 
   const { refetch } = live
   useEffect(() => {
     if (source !== 'live' || !API_URL) return
-    return connectCityStream({
+    let pending: StreamEvent[] = []
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const flush = () => {
+      timer = null
+      const events = pending
+      pending = []
+      dispatch({ type: 'events', events, nowMs: Date.now() })
+    }
+    const disconnect = connectCityStream({
       url: streamUrl(API_URL),
-      onEvent: (event) => dispatch({ type: 'event', event, nowMs: Date.now() }),
+      onEvent: (event) => {
+        pending.push(event)
+        timer ??= setTimeout(flush, EVENT_BATCH_MS)
+      },
       onHello: (reconnect) => {
         if (reconnect) void refetch()
       },
       onStatus: setStreaming,
     })
+    return () => {
+      if (timer) clearTimeout(timer)
+      disconnect()
+    }
   }, [source, refetch])
 
   // Demo: contract mocks plus filler, then the mock stream replayed with fresh timestamps.
@@ -76,7 +133,7 @@ export function useCity(): {
         setTimeout(
           () => {
             const at = Date.now()
-            dispatch({ type: 'event', event: restamp(event, at), nowMs: at })
+            dispatch({ type: 'events', events: [restamp(event, at)], nowMs: at })
           },
           4000 * (i + 1),
         ),
@@ -97,7 +154,7 @@ export function useCity(): {
         count: 1 + Math.floor(rand() * 4),
         ts: new Date(at).toISOString(),
       }
-      dispatch({ type: 'event', event, nowMs: at })
+      dispatch({ type: 'events', events: [event], nowMs: at })
     }, 1500)
 
     return () => {
@@ -108,7 +165,8 @@ export function useCity(): {
 
   // The server answers with its mocks until it has a CoinGecko key: say so, never call it live.
   const shown: DataSource = source === 'live' && live.data?.source === 'mock' ? 'server-mock' : source
-  return { city, source: shown, streaming, error: (live.error as Error | null) ?? null }
+  const fresh = source === 'demo' || live.data != null
+  return { city, source: shown, streaming, fresh, error: (live.error as Error | null) ?? null }
 }
 
 // EXPO_PUBLIC_DEMO_EXTRA=1500 fills the demo city with extra buildings for testing.
