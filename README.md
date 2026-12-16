@@ -1,27 +1,37 @@
 # Long Tail City
 
-**Solana's long tail as a living city on your phone.** Every building is a token's main pool. Height is market cap, width is liquidity, lit windows are trades. New pools rise on the outskirts, launchpad tokens stand as scaffolding until they graduate, and when liquidity is pulled a building cracks, collapses and leaves a gravestone. Every building carries a **life expectancy** built from births and deaths we record ourselves. Watch a building, and when it cracks a push alert opens a **prepared sell** you confirm in Seed Vault.
+**Solana's long tail as a living city on your phone.** Every building is a token's main pool. Height is market cap, width is liquidity, lit windows are trades. New pools rise on the outskirts, launchpad tokens stand as scaffolding until they graduate, and when liquidity is pulled a building cracks, collapses and leaves a gravestone. Every building carries a **life expectancy** built from births and deaths we record ourselves. Watch a building, and the app is built to alert you when it cracks and open a **prepared sell** that you confirm in your wallet.
 
 > "CoinGecko proved most memecoins die within a day. We built the life-expectancy table, and the exit."
 
 Built for the Superteam × CoinGecko hackathon, **Seeker Mobile Apps** track. Built from **1 December 2026**.
 
-- **APK:** [long-tail-city.apk](https://github.com/Demiladepy/long-tail-city/releases/download/v1.0.0/long-tail-city.apk) (arm64; [release notes](https://github.com/Demiladepy/long-tail-city/releases/tag/v1.0.0))
-- **Video (≤ 3:00):** _TODO: link_
-- **Backend:** https://long-tail-city-api.fly.dev (`/health`)
+**[▶ Watch the demo](https://youtu.be/0cywt_5cqfY)** · **[⬇ Download the APK](https://github.com/Demiladepy/long-tail-city/releases/download/v1.0.0/long-tail-city.apk)** · [Release notes](https://github.com/Demiladepy/long-tail-city/releases/tag/v1.0.0) · [Live backend](https://long-tail-city-api.fly.dev/health)
 
-_TODO: 2–4 screenshots or GIFs from a real phone (city, crack → gravestone, check card, notification sell)._
+| Downtown | New Town | Check card | Graveyard |
+|---|---|---|---|
+| <img src="docs/screenshots/downtown.jpg" width="200" alt="Downtown: towers with lit windows"> | <img src="docs/screenshots/new-town.jpg" width="200" alt="New Town: launchpad tokens as scaffolding"> | <img src="docs/screenshots/check-card.jpg" width="200" alt="Check card: life expectancy, verdict and facts"> | <img src="docs/screenshots/graveyard.jpg" width="200" alt="Graveyard: a selected gravestone with its transaction button"> |
+
+*Live data on 15 December 2026, captured from the app's web preview at phone size.*
+
+## Try it
+
+1. Download the APK on an arm64 Android phone (Seeker included) and open it. Allow installs from your browser if Android asks.
+2. Explore. No wallet or funds are needed: tap a building, open its **Check card**, visit the **Graveyard**.
+3. With a wallet connected, **Plant your flag** signs a devnet transaction that we sponsor.
+
+This build cannot receive push alerts: the Firebase file they need is not in it. The alert code is in the repo.
 
 ## What it does
 
 | | |
 |---|---|
-| **The city** | Downtown (top Solana pools), Stock District (tokenized stocks, view-only), New Town (new pools and launchpads), Graveyard |
+| **The city** | Downtown (the most traded Solana pools), Stock District (tokenized stocks, view-only), New Town (new pools and launchpads), Graveyard |
 | **Events** | rise → scaffolding → graduation (beacon) · crack → collapse → gravestone, animated, live over a WebSocket |
 | **Check card** | liquidity, pool age, trades, mint and freeze authority, top holders, CoinGecko's "why it moved", a verdict with reasons, life expectancy |
 | **Buy** | mainnet via Jupiter, **gated**: Fragile buildings can't be bought (enforced on the server too) |
 | **Your Block** | your holdings (CoinGecko wallet balances + PnL) and watched buildings, Seeker ID name, Genesis rooftop |
-| **Alerts** | a held or watched building cracks → push alert → "Review and sell" opens the prepared sell → swipe → Seed Vault |
+| **Alerts** (not active in the 1.0.0 APK) | a held or watched building cracks → push alert → "Review and sell" opens the prepared sell → swipe → Seed Vault |
 | **For judges with no funds** | Watch any building (no wallet needed), "Send a test alert" (labelled as a test), and **Plant your flag**: a devnet sign we sponsor |
 | **Obituary** | a daily 1200×675 card of yesterday's gravestones, for X and the Graveyard |
 
@@ -60,7 +70,7 @@ All calls are server-side (`x-cg-pro-api-key`), counted by a credits guard that 
 | New pools (New Town, births) | `/onchain/networks/solana/new_pools` | `backend/src/relay-core.ts` |
 | Pool reserves for cracks and collapses (polled) | `/onchain/networks/solana/pools/multi/{addresses}` | `backend/src/relay-core.ts`, `backend/src/detector.ts` |
 | Crack confirmation (who removed liquidity, tx) | `/onchain/networks/solana/pools/{pool}/liquidity_events?kind=remove` | `backend/src/relay-core.ts` |
-| Downtown and the Stock District | `/onchain/pools/megafilter` (`sort=reserve_in_usd_desc`; `quote_token_preset=rwa_stock`) | `backend/src/city/city.ts` |
+| Downtown and the Stock District | `/onchain/pools/megafilter` (`sort=h24_volume_usd_desc`, pools over $50k; `quote_token_preset=rwa_stock`) | `backend/src/city/city.ts` |
 | Live numbers for every building (price, liquidity, 5-min trades) | `/onchain/networks/solana/pools/multi/{addresses}` | `backend/src/city/city.ts` |
 | Stock prices, 24h change, market cap | `/onchain/simple/networks/solana/token_price/{mints}` | `backend/src/city/city.ts` |
 | Check card: pool facts, 24h trades and traders | `/onchain/networks/solana/pools/{pool}?include=base_token` | `backend/src/city/check.ts` |
@@ -91,6 +101,7 @@ All calls are server-side (`x-cg-pro-api-key`), counted by a credits guard that 
 - **Data:** our own survival store (`backend/src/city/survival.ts`). A **birth** is a new pool the relay sees (created in the last day); a **death** is a confirmed collapse. **A graduation is never a death.**
 - **Cohorts:** liquidity at birth (under $10k, $10k–$50k, $50k–$250k, over $250k). Below **200 pools** in a cohort we show the wider cohort (all new pools) and its size; below that, nothing.
 - **Censoring:** pools still alive count as censored at their current age (Kaplan–Meier), so young pools don't skew the number. If too few pools have been followed for 24 hours, we use a shorter horizon (6h, then 1h) and say so.
+- **New tokens only:** the record holds pools we have seen since birth, so tokens older than 48 hours show no number.
 - **Track record:** "Of pools we put under 20%, X% died within 24 hours" appears only after **100+** of those calls have resolved.
 
 ## Event wording: facts, not labels
@@ -109,7 +120,30 @@ We show the measurement and the transaction, and the user decides: *"Liquidity �
 
 ## Usage
 
-_TODO (Demilade): testers, watches, alerts opened and measured alert-to-exit time, from `/v1/stats/usage` and the logs, dated, with a dashboard screenshot. Numbers only from logs._
+From `/v1/stats/usage` on 16 December 2026, 00:03 UTC: 2 buildings watched and 3 devnet flags planted, including our own test. No alerts sent. These are small numbers because the first installable APK was published on 15 December.
+
+On 15 December UTC, its first full day on live data, the city recorded **56 collapses** (`/v1/obituary/today`).
+
+## Built with
+
+| Layer | What we used |
+|---|---|
+| **Data** | CoinGecko API: on-chain REST endpoints, the `OnchainNewToken` WebSocket and Insights |
+| **Solana** | Solana Mobile's `expo-kit-minimal` template, Mobile Wallet Adapter, Seeker Connect (`@solana-mobile/seeker-connect-react-native`), `@wallet-ui/react-native-kit`, `@solana/kit`, the Memo and System programs, `skr-domain`, `skr-genesis-token` |
+| **Swaps** | Jupiter Swap API V2 (`/order`, `/execute`) |
+| **App** | Expo SDK 58, React Native 0.88, React 19, Expo Router, TypeScript |
+| **City graphics** | React Native Skia, Reanimated, Worklets, Gesture Handler |
+| **App data** | TanStack Query, AsyncStorage (the last city opens straight away), WebSocket stream |
+| **Alerts and feel** | Expo Notifications, Expo Haptics |
+| **Backend** | Node.js, Fastify 5, `ws`, TypeScript, `resvg` (obituary images) |
+| **Type** | Instrument Serif, IBM Plex Sans, IBM Plex Mono |
+| **Hosting and builds** | Fly.io, Docker, EAS Build, GitHub Actions, GitHub Releases |
+| **Quality** | Vitest, `tsx` test suites, ESLint, Prettier, gitleaks, GitGuardian |
+| **AI assistance** | Claude Code, for code, tests and docs |
+
+## Known limits
+
+What the city hides, samples or cannot know is written down in [docs/LIMITS.md](docs/LIMITS.md): the rules that filter out implausible pools, what each district covers, and where the data can be late or missing.
 
 ## Repo map
 
@@ -117,5 +151,5 @@ _TODO (Demilade): testers, watches, alerts opened and measured alert-to-exit tim
 mobile/    Expo app: city (Skia), check card, wallet, alerts         → mobile/README.md
 backend/   Fastify: relay, city, check, survival, obituary, wallet  → backend/README.md
 shared/    design tokens (colours, type, motion, haptics)
-docs/      API contract (docs/API.md) and mock JSON
+docs/      API contract (API.md), known limits (LIMITS.md), screenshots, mock JSON
 ```
