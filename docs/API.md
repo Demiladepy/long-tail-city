@@ -53,7 +53,7 @@ How the server makes them (src/city/stream.ts):
 - The app reconnects with backoff (1 s up to 30 s), re-reads the snapshot on every reconnect, and while the stream is up re-reads it every 60 s (15 s without) as a resync that keeps lit windows, cracks and the last-hour record.
 
 ## Live snapshot (src/city/city.ts)
-- Downtown: megafilter, Solana, `sort=reserve_in_usd_desc`, `reserve_in_usd_min=50000`, 5 pages (100 pools), every 15 min.
+- Downtown: megafilter, Solana, `sort=h24_volume_usd_desc`, `reserve_in_usd_min=50000`, 8 pages (160 pools), every 15 min.
 - Stock District: megafilter `quote_token_preset=rwa_stock`; the stock token's own price, 24h change and market cap from the simple token-price endpoint.
 - New Town: pools the relay polls. Graveyard: tombstones from collapse detections, kept in `data/tombstones.json`.
 - Downtown and stock pools refreshed every 2 min (one multi-pool call per 50). Shares `HOURLY_CALL_BUDGET` with the relay.

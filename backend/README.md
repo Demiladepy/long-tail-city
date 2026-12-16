@@ -48,7 +48,7 @@ A swap is a **buy** when SOL, USDC or USDT goes in and any other token comes out
 | `RELAY_ENABLED` | `false` (Fly: `true`) | the event relay (WebSocket + polling) |
 | `CITY_ENABLED` | `true` | Downtown, Stock District and live numbers |
 | `HOURLY_CALL_BUDGET` | `1500` | CoinGecko calls per hour, shared by relay, city and check card; work is shed past it |
-| `POLL_MS`, `MAX_POOLS`, `DOWNTOWN_PAGES` | `30000`, `150`, `5` | relay poll interval, pools watched, Downtown pages (20 pools each) |
+| `POLL_MS`, `MAX_POOLS`, `DOWNTOWN_PAGES` | `30000`, `150`, `8` | relay poll interval, pools watched, Downtown pages (20 pools each) |
 | `JUPITER_API_KEY` | none | Jupiter Swap V2; without it Jupiter rate-limits hard |
 | `MAINNET_RPC_URL` | public mainnet | authorities, `.skr` names, finality timing. Use a paid RPC in production |
 | `DEVNET_RPC_URL` | public devnet | the flag |
