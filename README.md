@@ -145,7 +145,7 @@ On 15 December UTC, its first full day on live data, the city recorded **56 coll
 
 What the city hides, samples or cannot know is written down in [docs/LIMITS.md](docs/LIMITS.md): the rules that filter out implausible pools, what each district covers, and where the data can be late or missing.
 
-## Repo map
+## Repo map..
 
 ```
 mobile/    Expo app: city (Skia), check card, wallet, alerts         → mobile/README.md
